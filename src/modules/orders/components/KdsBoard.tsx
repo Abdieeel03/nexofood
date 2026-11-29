@@ -293,6 +293,7 @@ export function KdsBoard({
       </header>
 
       <div
+        id="kds-tabs"
         role="tablist"
         aria-label="Filtrar comandas de cocina"
         className="flex flex-wrap items-center gap-2"
@@ -396,7 +397,11 @@ export function KdsBoard({
       ) : (
         <div className="space-y-8">
           {showPendingGroup && (
-            <section aria-label="Pedidos por iniciar" className="space-y-3">
+            <section
+              id="kds-pending-section"
+              aria-label="Pedidos por iniciar"
+              className="space-y-3"
+            >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Icon
@@ -437,7 +442,11 @@ export function KdsBoard({
           )}
 
           {showPreparingGroup && (
-            <section aria-label="Pedidos en preparación" className="space-y-3">
+            <section
+              id="kds-preparing-section"
+              aria-label="Pedidos en preparación"
+              className="space-y-3"
+            >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Icon name="skillet" size={20} className="text-secondary" />

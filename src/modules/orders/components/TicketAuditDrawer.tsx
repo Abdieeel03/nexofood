@@ -20,6 +20,7 @@ import {
   canAssignDriver,
   canViewDeliveries,
   canViewLiveTracking,
+  isSuperAdmin,
 } from "@/lib/permissions";
 import type {
   OrderStatus,
@@ -33,6 +34,7 @@ import {
 } from "../queries/use-saas-orders-query";
 import {
   useAssignOrderDriverMutation,
+  useReleasePendingOrderMutation,
   useUpdateOrderStatusMutation,
 } from "../mutations/use-order-mutations";
 import { CancelOrderDialog } from "./CancelOrderDialog";
@@ -87,11 +89,13 @@ function TicketAuditDrawerInner({
   const driversQuery = useActiveDriversQuery(tenantId, isOpen && canAssign);
   const updateStatusMutation = useUpdateOrderStatusMutation(tenantId);
   const assignDriverMutation = useAssignOrderDriverMutation(tenantId);
+  const releasePendingMutation = useReleasePendingOrderMutation(tenantId);
 
   const [driverOverride, setDriverOverride] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const [confirmReleaseOpen, setConfirmReleaseOpen] = useState(false);
 
   const driverSelectId = useId();
   const itemsCaptionId = useId();
@@ -154,6 +158,40 @@ function TicketAuditDrawerInner({
     : false;
 
   const payment = paymentQuery.data ?? null;
+
+  const isBackofficeManager =
+    isSuperAdmin(systemRole) ||
+    activeRole === "OWNER" ||
+    activeRole === "ADMIN";
+
+  const allowReleasePending = Boolean(
+    order &&
+      isBackofficeManager &&
+      order.status === "PENDIENTE" &&
+      !paymentQuery.isLoading &&
+      payment?.status !== "APPROVED"
+  );
+
+  const handleReleasePending = () => {
+    if (!order) return;
+    setActionError(null);
+    setActionSuccess(null);
+
+    releasePendingMutation.mutate(
+      { orderId: order.id },
+      {
+        onSuccess: (updated) => {
+          setConfirmReleaseOpen(false);
+          setActionSuccess(
+            `Stock retenido liberado exitosamente. El pedido ${updated.orderNumber} pasó a estado "${ORDER_STATUS_META[updated.status].label}".`
+          );
+        },
+        onError: (err) => {
+          setActionError(getApiErrorMessage(err));
+        },
+      }
+    );
+  };
 
   return (
     <>
@@ -649,7 +687,9 @@ function TicketAuditDrawerInner({
             )}
 
             {/* Transiciones de Estado y Cancelación */}
-            {(allowedTransitions.length > 0 || allowCancel) && (
+            {(allowedTransitions.length > 0 ||
+              allowCancel ||
+              allowReleasePending) && (
               <section
                 aria-label="Acciones de estado"
                 className="rounded-2xl border border-outline-variant/70 bg-surface-container-low/40 p-4 flex flex-wrap items-center justify-between gap-3"
@@ -662,6 +702,7 @@ function TicketAuditDrawerInner({
                       variant="primary"
                       size="sm"
                       isLoading={updateStatusMutation.isPending}
+                      disabled={releasePendingMutation.isPending}
                       onClick={() => handleStatusChange(nextStatus)}
                     >
                       {TRANSITION_BUTTON_TEXT[nextStatus] ??
@@ -670,19 +711,41 @@ function TicketAuditDrawerInner({
                   ))}
                 </div>
 
-                {allowCancel && (
-                  <Button
-                    type="button"
-                    variant="danger"
-                    size="sm"
-                    icon="cancel"
-                    iconPosition="left"
-                    disabled={updateStatusMutation.isPending}
-                    onClick={() => setConfirmCancelOpen(true)}
-                  >
-                    Cancelar pedido
-                  </Button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {allowReleasePending && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      icon="inventory_2"
+                      iconPosition="left"
+                      disabled={
+                        updateStatusMutation.isPending ||
+                        releasePendingMutation.isPending
+                      }
+                      onClick={() => setConfirmReleaseOpen(true)}
+                    >
+                      Liberar stock retenido
+                    </Button>
+                  )}
+
+                  {allowCancel && (
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      icon="cancel"
+                      iconPosition="left"
+                      disabled={
+                        updateStatusMutation.isPending ||
+                        releasePendingMutation.isPending
+                      }
+                      onClick={() => setConfirmCancelOpen(true)}
+                    >
+                      Cancelar pedido
+                    </Button>
+                  )}
+                </div>
               </section>
             )}
           </div>
@@ -700,6 +763,63 @@ function TicketAuditDrawerInner({
         onClose={() => setConfirmCancelOpen(false)}
         onConfirm={() => handleStatusChange("CANCELADO")}
       />
+
+      <Dialog
+        open={Boolean(confirmReleaseOpen && order)}
+        onClose={() => setConfirmReleaseOpen(false)}
+        closedby={releasePendingMutation.isPending ? "none" : "closerequest"}
+        size="sm"
+        title={
+          order
+            ? `Liberar stock de ${order.orderNumber}`
+            : "Liberar stock retenido"
+        }
+        description="Esta acción cancelará el pedido pendiente sin pago aprobado y devolverá las unidades al inventario disponible."
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              autoFocus
+              disabled={releasePendingMutation.isPending}
+              onClick={() => setConfirmReleaseOpen(false)}
+            >
+              Volver
+            </Button>
+            {order && (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                isLoading={releasePendingMutation.isPending}
+                icon="inventory_2"
+                iconPosition="left"
+                onClick={handleReleasePending}
+              >
+                Confirmar liberación
+              </Button>
+            )}
+          </>
+        }
+      >
+        {order && (
+          <div className="space-y-4">
+            <Alert variant="warning" title="Restauración inmediata de stock">
+              El pedido <strong>{order.orderNumber}</strong> continúa en estado{" "}
+              <strong>Pendiente</strong> sin un pago aprobado. Al confirmar, el
+              pedido pasará a <strong>Cancelado</strong> y se restaurará de
+              inmediato el stock retenido de sus productos.
+            </Alert>
+
+            {confirmReleaseOpen && releasePendingMutation.isError && (
+              <Alert variant="danger" title="No se pudo liberar el stock">
+                {getApiErrorMessage(releasePendingMutation.error)}
+              </Alert>
+            )}
+          </div>
+        )}
+      </Dialog>
     </>
   );
 }

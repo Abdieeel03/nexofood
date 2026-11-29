@@ -469,7 +469,7 @@ export function DeliveriesBoard({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div id="deliveries-filter-bar" className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-2">
             <label
               htmlFor={filterSelectId}
@@ -567,7 +567,7 @@ export function DeliveriesBoard({
           </p>
         </div>
       ) : (
-        <div className="space-y-5">
+        <div id="deliveries-list-container" className="space-y-5">
           {deliveries.map((order) => (
             <DeliveryOrderCard
               key={order.id}

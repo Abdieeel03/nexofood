@@ -1,4 +1,6 @@
 import React from "react";
+import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { apiServer, ApiError } from "@/lib/api-server";
 import { getAccessToken, getRefreshToken } from "@/lib/auth-cookies";
@@ -22,6 +24,9 @@ export default async function SaaSLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const headersList = await headers();
+  const currentPath = headersList.get("x-nexofood-pathname") || "/dashboard";
+
   const [accessToken, refreshToken] = await Promise.all([
     getAccessToken(),
     getRefreshToken(),
@@ -29,7 +34,7 @@ export default async function SaaSLayout({
 
   if (!accessToken) {
     if (refreshToken) {
-      redirect("/api/auth/refresh?next=/dashboard");
+      redirect(`/api/auth/refresh?next=${encodeURIComponent(currentPath)}`);
     }
     redirect("/");
   }
@@ -46,7 +51,7 @@ export default async function SaaSLayout({
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       redirectTarget = refreshToken
-        ? "/api/auth/refresh?next=/dashboard"
+        ? `/api/auth/refresh?next=${encodeURIComponent(currentPath)}`
         : "/?session_expired=true";
     } else {
       fatalStatus = extractErrorStatus(error) ?? 500;
@@ -79,7 +84,7 @@ export default async function SaaSLayout({
       initialTenant = null;
     } else if (error instanceof ApiError && error.status === 401) {
       redirectTarget = refreshToken
-        ? "/api/auth/refresh?next=/dashboard"
+        ? `/api/auth/refresh?next=${encodeURIComponent(currentPath)}`
         : "/?session_expired=true";
     } else {
       initialTenant = null;

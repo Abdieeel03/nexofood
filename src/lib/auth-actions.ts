@@ -266,7 +266,7 @@ export async function logoutAction(redirectTo = "/"): Promise<never> {
       getRefreshToken(),
     ]);
 
-    if (accessToken && refreshToken) {
+    if (refreshToken) {
       await apiServer.post(
         "/auth/logout",
         { refreshToken },

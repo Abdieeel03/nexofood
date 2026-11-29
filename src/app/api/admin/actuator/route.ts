@@ -1,9 +1,16 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { apiServer, ApiError } from "@/lib/api-server";
-import { getAccessToken } from "@/lib/auth-cookies";
+import {
+  applyAuthCookiesToResponse,
+  getAccessToken,
+  getRefreshToken,
+} from "@/lib/auth-cookies";
+import { isJwtExpired } from "@/lib/auth-constants";
+import { refreshTokensSingleFlight } from "@/lib/server-refresh";
 import { SERVER_API_BASE_URL } from "@/lib/axios";
 import {
   userProfileResponseSchema,
+  type AuthResponse,
   type UserProfileResponse,
 } from "@/schemas/auth.schema";
 
@@ -85,8 +92,20 @@ async function fetchActuatorEndpoint(
   }
 }
 
-export async function GET() {
-  const accessToken = await getAccessToken();
+export async function GET(request: NextRequest) {
+  let accessToken = await getAccessToken();
+  const refreshToken = await getRefreshToken();
+  let rotatedTokens: AuthResponse | null = null;
+
+  if ((!accessToken || isJwtExpired(accessToken)) && refreshToken) {
+    try {
+      rotatedTokens = await refreshTokensSingleFlight(refreshToken, request.headers);
+      accessToken = rotatedTokens.accessToken;
+    } catch {
+      // Ignorar fallo de refresco inicial y verificar con el token disponible
+    }
+  }
+
   if (!accessToken) {
     return NextResponse.json(
       {
@@ -105,27 +124,47 @@ export async function GET() {
       token: accessToken,
     });
   } catch (error) {
-    if (error instanceof ApiError && error.status === 401) {
+    if (error instanceof ApiError && error.status === 401 && refreshToken && !rotatedTokens) {
+      try {
+        rotatedTokens = await refreshTokensSingleFlight(refreshToken, request.headers);
+        accessToken = rotatedTokens.accessToken;
+        profile = await apiServer.get<UserProfileResponse>("/auth/me", {
+          schema: userProfileResponseSchema,
+          token: accessToken,
+        });
+      } catch {
+        return NextResponse.json(
+          {
+            message: "No autorizado: token inválido o expirado",
+            error: "UNAUTHORIZED",
+            status: 401,
+          },
+          { status: 401 }
+        );
+      }
+    } else {
+      if (error instanceof ApiError && error.status === 401) {
+        return NextResponse.json(
+          {
+            message: "No autorizado: token inválido o expirado",
+            error: "UNAUTHORIZED",
+            status: 401,
+          },
+          { status: 401 }
+        );
+      }
       return NextResponse.json(
         {
-          message: "No autorizado: token inválido o expirado",
-          error: "UNAUTHORIZED",
-          status: 401,
+          message:
+            error instanceof Error
+              ? error.message
+              : "No se pudo verificar la identidad del administrador",
+          error: "BAD_GATEWAY",
+          status: 502,
         },
-        { status: 401 }
+        { status: 502 }
       );
     }
-    return NextResponse.json(
-      {
-        message:
-          error instanceof Error
-            ? error.message
-            : "No se pudo verificar la identidad del administrador",
-        error: "BAD_GATEWAY",
-        status: 502,
-      },
-      { status: 502 }
-    );
   }
 
   if (profile.systemRole !== "SUPERADMIN") {
@@ -152,5 +191,14 @@ export async function GET() {
     info,
   };
 
-  return NextResponse.json(snapshot, { status: 200 });
+  const response = NextResponse.json(snapshot, { status: 200 });
+  if (rotatedTokens) {
+    applyAuthCookiesToResponse(response, {
+      accessToken: rotatedTokens.accessToken,
+      refreshToken: rotatedTokens.refreshToken,
+      expiresIn: rotatedTokens.expiresIn,
+    });
+  }
+
+  return response;
 }

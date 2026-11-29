@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import type { AuthResponse } from "@/schemas/auth.schema";
 import { ApiError, SERVER_API_BASE_URL } from "@/lib/axios";
+import { isJwtExpired } from "@/lib/auth-constants";
 import {
   applyAuthCookiesToResponse,
   clearAuthCookiesOnResponse,
@@ -108,6 +109,20 @@ function buildForwardHeaders(
     headers.set("Accept-Language", acceptLanguage);
   }
 
+  // Reenviar encabezados de IP cliente para el Rate Limiter del backend
+  const cfConnectingIp = request.headers.get("cf-connecting-ip");
+  if (cfConnectingIp) {
+    headers.set("CF-Connecting-IP", cfConnectingIp);
+  }
+  const xForwardedFor = request.headers.get("x-forwarded-for");
+  if (xForwardedFor) {
+    headers.set("X-Forwarded-For", xForwardedFor);
+  }
+  const xRealIp = request.headers.get("x-real-ip");
+  if (xRealIp) {
+    headers.set("X-Real-IP", xRealIp);
+  }
+
   if (accessToken) {
     headers.set("Authorization", `Bearer ${accessToken}`);
   }
@@ -165,31 +180,44 @@ async function handleProxyRequest(
 
   let rotatedTokens: AuthResponse | null = null;
   let shouldClearCookies = false;
+  let preRefreshAttempted = false;
 
-  // Si falta el access token pero hay refresh token, renovar antes de llamar al backend
-  if (!accessToken && refreshToken && !isPublicAuthPath) {
+  // Si el access token expiró o falta pero hay refresh token, renovar antes de llamar al backend
+  const needsPreRefresh =
+    (!accessToken || isJwtExpired(accessToken)) &&
+    Boolean(refreshToken) &&
+    !isPublicAuthPath;
+
+  if (needsPreRefresh && refreshToken) {
+    preRefreshAttempted = true;
     try {
-      rotatedTokens = await refreshTokensSingleFlight(refreshToken);
+      rotatedTokens = await refreshTokensSingleFlight(refreshToken, request.headers);
       accessToken = rotatedTokens.accessToken;
     } catch (error) {
-      if (error instanceof ApiError && error.status === 429) {
-        const headers = new Headers();
-        if (error.retryAfter !== undefined) {
-          headers.set("Retry-After", String(error.retryAfter));
+      if (error instanceof ApiError) {
+        if (error.status === 429) {
+          const headers = new Headers();
+          if (error.retryAfter !== undefined) {
+            headers.set("Retry-After", String(error.retryAfter));
+          }
+          return NextResponse.json(
+            {
+              message: error.message,
+              error: "TOO_MANY_REQUESTS",
+              status: 429,
+              timestamp: new Date().toISOString(),
+              path: request.nextUrl.pathname,
+              method: request.method,
+            },
+            { status: 429, headers }
+          );
         }
-        return NextResponse.json(
-          {
-            message: error.message,
-            error: "TOO_MANY_REQUESTS",
-            status: 429,
-            timestamp: new Date().toISOString(),
-            path: request.nextUrl.pathname,
-            method: request.method,
-          },
-          { status: 429, headers }
-        );
+
+        // Solo 400, 401 o 403 implican revocación / caducidad formal
+        if (error.status === 400 || error.status === 401 || error.status === 403) {
+          shouldClearCookies = true;
+        }
       }
-      shouldClearCookies = true;
       accessToken = undefined;
     }
   }
@@ -217,10 +245,11 @@ async function handleProxyRequest(
       backendRes.status === 401 &&
       refreshToken &&
       !isPublicAuthPath &&
-      !rotatedTokens
+      !rotatedTokens &&
+      !preRefreshAttempted
     ) {
       try {
-        rotatedTokens = await refreshTokensSingleFlight(refreshToken);
+        rotatedTokens = await refreshTokensSingleFlight(refreshToken, request.headers);
         accessToken = rotatedTokens.accessToken;
 
         backendRes = await fetch(targetUrl, {
@@ -231,24 +260,33 @@ async function handleProxyRequest(
           signal: request.signal,
         });
       } catch (refreshError) {
-        if (refreshError instanceof ApiError && refreshError.status === 429) {
-          const headers = new Headers();
-          if (refreshError.retryAfter !== undefined) {
-            headers.set("Retry-After", String(refreshError.retryAfter));
+        if (refreshError instanceof ApiError) {
+          if (refreshError.status === 429) {
+            const headers = new Headers();
+            if (refreshError.retryAfter !== undefined) {
+              headers.set("Retry-After", String(refreshError.retryAfter));
+            }
+            return NextResponse.json(
+              {
+                message: refreshError.message,
+                error: "TOO_MANY_REQUESTS",
+                status: 429,
+                timestamp: new Date().toISOString(),
+                path: request.nextUrl.pathname,
+                method: request.method,
+              },
+              { status: 429, headers }
+            );
           }
-          return NextResponse.json(
-            {
-              message: refreshError.message,
-              error: "TOO_MANY_REQUESTS",
-              status: 429,
-              timestamp: new Date().toISOString(),
-              path: request.nextUrl.pathname,
-              method: request.method,
-            },
-            { status: 429, headers }
-          );
+
+          if (
+            refreshError.status === 400 ||
+            refreshError.status === 401 ||
+            refreshError.status === 403
+          ) {
+            shouldClearCookies = true;
+          }
         }
-        shouldClearCookies = true;
       }
     }
   } catch {

@@ -1,6 +1,9 @@
 import axios, { AxiosError, type InternalAxiosRequestConfig } from "axios";
 import { errorResponseSchema } from "@/schemas/common.schema";
-import { isProtectedPath } from "./auth-constants";
+import {
+  AUTH_EXPIRES_COOKIE_NAME,
+  isProtectedPath,
+} from "./auth-constants";
 import { formatFriendlyApiMessage } from "./error-messages";
 
 // ─── Constantes de Base URL ───────────────────────────────────────────────────
@@ -190,36 +193,132 @@ export const axiosServer = axios.create({
   },
 });
 
+// ─── Helpers de Sesión en Cliente (Navegador) ────────────────────────────────
+
+function getClientCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]*)`));
+  return match ? decodeURIComponent(match[1]) : null;
+}
+
+function isPublicAuthEndpoint(url: string | undefined): boolean {
+  if (!url) return false;
+  return (
+    url.includes("/auth/login") ||
+    url.includes("/auth/register") ||
+    url.includes("/auth/refresh") ||
+    /\/store\/[^/]+\/auth\/(?:login|register)/.test(url)
+  );
+}
+
+let clientRefreshPromise: Promise<boolean> | null = null;
+
+/**
+ * Renovación proactiva y reactiva en navegador con deduplicación single-flight.
+ * Llama a `/api/auth/refresh` directamente usando `axios` base para omitir
+ * interceptors y renovar cookies httpOnly antes o después de un 401.
+ */
+export async function refreshSessionClient(): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  if (clientRefreshPromise) return clientRefreshPromise;
+
+  clientRefreshPromise = (async () => {
+    try {
+      await axios.post("/api/auth/refresh", undefined, {
+        withCredentials: true,
+        headers: { Accept: "application/json" },
+      });
+      return true;
+    } finally {
+      clientRefreshPromise = null;
+    }
+  })();
+
+  return clientRefreshPromise;
+}
+
+interface RetryableAxiosRequestConfig extends InternalAxiosRequestConfig {
+  _retry?: boolean;
+}
+
 // ─── Request Interceptor (Cliente) ───────────────────────────────────────────
 
 axiosClient.interceptors.request.use(
-  (config: InternalAxiosRequestConfig) => {
+  async (config: InternalAxiosRequestConfig) => {
     if (
       typeof crypto !== "undefined" &&
       typeof crypto.randomUUID === "function"
     ) {
       config.headers.set("X-Request-Id", crypto.randomUUID());
     }
+
+    // Comprobación proactiva en navegador: si el access token expira en menos de 60s, renovar antes de enviar
+    if (typeof window !== "undefined" && !isPublicAuthEndpoint(config.url)) {
+      const expiresAtStr = getClientCookie(AUTH_EXPIRES_COOKIE_NAME);
+      if (expiresAtStr) {
+        const expiresAt = Number.parseInt(expiresAtStr, 10);
+        if (Number.isFinite(expiresAt) && expiresAt <= Date.now() + 60_000) {
+          try {
+            await refreshSessionClient();
+          } catch (refreshErr) {
+            if (axios.isAxiosError(refreshErr)) {
+              const status = refreshErr.response?.status;
+              if (status === 401 || status === 403) {
+                return Promise.reject(refreshErr);
+              }
+            }
+            // Ante 429 o 5xx, no bloquear la petición saliente; intentar con el estado actual
+          }
+        }
+      }
+    }
+
     return config;
   },
   (error) => Promise.reject(error)
 );
 
 // ─── Response Interceptor (Cliente) ──────────────────────────────────────────
-// El BFF `/api/bff` ya ejecuta single-flight refresh ante 401 del backend.
-// Si el navegador aún recibe 401, la sesión expiró o no existe: redirigir a
-// `/?session_expired=true` SOLO en rutas SaaS/Admin/Account protegidas.
+// Si el navegador recibe un 401, intentar renovar la sesión una sola vez (single-flight)
+// y reintentar la solicitud fallida. Si la renovación falla con 401/403, redirigir a login.
 
 axiosClient.interceptors.response.use(
   (response) => response,
-  (error: AxiosError) => {
-    if (error.response?.status === 401 && typeof window !== "undefined") {
+  async (error: AxiosError) => {
+    const config = error.config as RetryableAxiosRequestConfig | undefined;
+    const status = error.response?.status;
+
+    if (
+      status === 401 &&
+      config &&
+      !config._retry &&
+      !isPublicAuthEndpoint(config.url) &&
+      typeof window !== "undefined"
+    ) {
+      const expiresAtStr = getClientCookie(AUTH_EXPIRES_COOKIE_NAME);
       const { pathname } = window.location;
-      if (isProtectedPath(pathname)) {
-        const loginUrl = new URL("/", window.location.origin);
-        loginUrl.searchParams.set("session_expired", "true");
-        loginUrl.searchParams.set("callbackUrl", pathname);
-        window.location.href = loginUrl.toString();
+
+      if (expiresAtStr || isProtectedPath(pathname)) {
+        config._retry = true;
+        try {
+          await refreshSessionClient();
+          return await axiosClient(config);
+        } catch (refreshError) {
+          if (axios.isAxiosError(refreshError)) {
+            const refreshStatus = refreshError.response?.status;
+            // Solo forzar logout si la sesión expiró formalmente (401 o 403), nunca en 429 o 5xx
+            if (
+              (refreshStatus === 401 || refreshStatus === 403) &&
+              isProtectedPath(pathname)
+            ) {
+              const loginUrl = new URL("/", window.location.origin);
+              loginUrl.searchParams.set("session_expired", "true");
+              loginUrl.searchParams.set("callbackUrl", pathname);
+              window.location.href = loginUrl.toString();
+            }
+          }
+          return Promise.reject(refreshError);
+        }
       }
     }
 

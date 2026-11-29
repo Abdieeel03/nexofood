@@ -12,6 +12,7 @@ import { formatScheduleRange } from "@/lib/format";
 import { TENANT_STAFF_ROLE_META } from "@/lib/order-state-machine";
 import { canAccessGlobalAdmin } from "@/lib/permissions";
 import { NotificationBell } from "@/modules/notifications";
+import { useOptionalTutorial } from "@/modules/tutorials";
 import { useSessionTenant } from "./SessionTenantProvider";
 
 export interface TopbarProps {
@@ -38,6 +39,7 @@ export function Topbar({
     refreshUser,
     refreshTenant,
   } = useSessionTenant();
+  const tutorial = useOptionalTutorial();
 
   const [switchError, setSwitchError] = useState<string | null>(null);
   const [togglingOpen, setTogglingOpen] = useState(false);
@@ -173,9 +175,23 @@ export function Topbar({
         )}
       </div>
 
-      {/* Right section: optional tenant switcher + storefront link + notifications */}
+      {/* Right section: optional tenant switcher + tutorial + storefront link + notifications */}
       <div className="flex items-center gap-2.5">
         {actions}
+
+        {tutorial?.availableTour && (
+          <button
+            id="topbar-tutorial-trigger"
+            type="button"
+            onClick={(e) => tutorial.openTour(undefined, e.currentTarget)}
+            aria-label="Abrir tutorial interactivo de esta vista"
+            title={tutorial.availableTour.title}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-outline-variant/80 bg-surface-card text-xs sm:text-sm font-bold text-on-surface hover:border-primary hover:text-primary hover:bg-mint-subtle/40 transition-colors shrink-0 cursor-pointer"
+          >
+            <Icon name="help" size={18} className="text-primary shrink-0" />
+            <span className="hidden sm:inline">Tutorial</span>
+          </button>
+        )}
 
         {user.staffMemberships.length > 1 && (
           <div className="flex items-center gap-2">

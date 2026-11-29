@@ -1,7 +1,3 @@
-export {
-  StoreStyleSelector,
-  type StoreStyleSelectorProps,
-} from "./components/StoreStyleSelector";
 export { TutorialPopover } from "./components/TutorialPopover";
 export {
   TutorialProvider,

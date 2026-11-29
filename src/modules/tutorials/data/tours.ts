@@ -31,7 +31,6 @@ export interface TutorialStep {
   anchorSelector?: string;
   bullets?: string[];
   wide?: boolean;
-  embedStoreStyleSelector?: boolean;
   checklistItems?: TutorialChecklistItem[];
   actionLinks?: TutorialActionLink[];
 }
@@ -90,15 +89,6 @@ export const TUTORIAL_TOURS: TutorialTourDefinition[] = [
             href: "/dashboard/metrics",
           },
         ],
-      },
-      {
-        id: "store-style",
-        title: "Elige el estilo visual de tu Storefront",
-        description:
-          "Selecciona cómo verán tu carta los comensales. El cambio se guarda al instante y puedes abrir una vista previa en vivo.",
-        icon: "palette",
-        wide: true,
-        embedStoreStyleSelector: true,
       },
       {
         id: "next-actions",

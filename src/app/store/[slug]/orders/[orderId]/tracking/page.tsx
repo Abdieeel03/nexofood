@@ -6,7 +6,7 @@ import { OrderTrackingView } from "@/modules/store/components/OrderTrackingView"
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: { absolute: "Seguimiento en vivo" },
+  title: "Seguimiento en vivo",
 };
 
 interface StoreOrderTrackingPageProps {

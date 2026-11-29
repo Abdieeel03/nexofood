@@ -5,7 +5,6 @@ import {
   uuidSchema,
   type ExpenseCategory,
   type ExpenseType,
-  type StorefrontStyle,
 } from "./common.schema";
 
 // ─── Request DTOs (10. Analytics / Dashboard) ────────────────────────────────
@@ -119,30 +118,4 @@ export const EXPENSE_CATEGORY_META: Record<ExpenseCategory, string> = {
   INCOME_TAX: "Impuesto a la Renta",
   FINANCIAL: "Gastos Financieros",
   OTHER: "Otros",
-};
-
-export const STOREFRONT_STYLE_META: Record<
-  StorefrontStyle,
-  { label: string; description: string }
-> = {
-  MODERN: {
-    label: "Moderno",
-    description:
-      "Portada inmersiva con banner a sangre, acentos cálidos en naranja y tarjetas dinámicas.",
-  },
-  MINIMALIST: {
-    label: "Minimalista",
-    description:
-      "Diseño editorial sereno con tipografía serif, filtros zen y lectura limpia sin distracciones.",
-  },
-  ENTERPRISE: {
-    label: "Enterprise Soft",
-    description:
-      "Estética ejecutiva suave con barra de marca, métricas operativas y tarjetas de alta claridad.",
-  },
-  CLASSIC: {
-    label: "Clásico",
-    description:
-      "Carta tradicional de taberna con tipografía clásica, marco para banner y tonos terracota.",
-  },
 };

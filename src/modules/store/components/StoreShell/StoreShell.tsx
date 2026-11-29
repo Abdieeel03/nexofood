@@ -1,11 +1,6 @@
 "use client";
 
 import React from "react";
-import "../../styles/storefront-themes.css";
-import {
-  StoreThemeProvider,
-  useStoreTheme,
-} from "../../context/StoreThemeContext";
 import { CartDrawer } from "../CartDrawer";
 import { CheckoutModal } from "../CheckoutModal";
 import { Footer } from "../Footer";
@@ -17,14 +12,13 @@ interface StoreShellProps {
   children: React.ReactNode;
 }
 
-const StoreShellFrame: React.FC<StoreShellProps> = ({ children }) => {
-  const { activeStyle } = useStoreTheme();
-
+/**
+ * Marco común del storefront directo por slug:
+ * cabecera, contenido principal, pie de página y modales/drawers sincronizados con backend.
+ */
+export const StoreShell: React.FC<StoreShellProps> = ({ children }) => {
   return (
-    <div
-      data-store-style={activeStyle}
-      className="sf-shell min-h-screen flex flex-col relative overflow-x-clip"
-    >
+    <div className="min-h-screen bg-surface text-on-surface flex flex-col relative overflow-x-clip">
       <Header />
 
       <main className="flex-1 flex flex-col">{children}</main>
@@ -36,17 +30,5 @@ const StoreShellFrame: React.FC<StoreShellProps> = ({ children }) => {
       <StoreAuthDialog />
       <ProductDetailDialog />
     </div>
-  );
-};
-
-/**
- * Marco común del storefront directo por slug:
- * proveedor de tema dinámico, cabecera white-label, contenido principal, pie de página y modales.
- */
-export const StoreShell: React.FC<StoreShellProps> = ({ children }) => {
-  return (
-    <StoreThemeProvider>
-      <StoreShellFrame>{children}</StoreShellFrame>
-    </StoreThemeProvider>
   );
 };

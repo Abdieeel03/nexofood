@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { storefrontStyleEnum, uuidSchema } from "./common.schema";
+import { uuidSchema } from "./common.schema";
 
 // ─── Request DTOs (4. Catalog) ───────────────────────────────────────────────
 
@@ -285,7 +285,6 @@ export const storefrontMenuResponseSchema = z.object({
   tenantSlug: z.string(),
   logoUrl: z.string().nullable(),
   bannerUrl: z.string().nullable(),
-  storefrontStyle: storefrontStyleEnum.optional().default("MODERN"),
   onlinePaymentsEnabled: z.boolean(),
   openingTime: z.string().nullable().optional().default(null),
   closingTime: z.string().nullable().optional().default(null),

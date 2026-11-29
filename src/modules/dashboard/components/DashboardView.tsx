@@ -36,7 +36,6 @@ import { useSessionTenant } from "@/modules/app/components/SessionTenantProvider
 import { PendingInvitationsBanner } from "@/modules/notifications";
 import { ordersKeys } from "@/modules/orders/queries/keys";
 import { fetchKitchenOrders } from "@/modules/orders/services/kitchen.service";
-import { STOREFRONT_STYLE_META } from "@/schemas/analytics.schema";
 import { userResponseSchema, type UserResponse } from "@/schemas/auth.schema";
 import {
   pageResponseSchema,
@@ -481,9 +480,6 @@ export function DashboardView() {
       summary.incomeTaxExpenses
     : 0;
 
-  const currentStyle = activeTenant.storefrontStyle ?? "MODERN";
-  const styleMeta = STOREFRONT_STYLE_META[currentStyle];
-
   const orderColumns: DataTableColumn<OrderResponse>[] = [
     {
       key: "orderNumber",
@@ -569,50 +565,6 @@ export function DashboardView() {
       />
 
       <OwnerDashboardTabs />
-
-      {/* Tarjeta rápida del estilo visual actual del Storefront */}
-      <section
-        aria-label="Estilo actual de la tienda pública"
-        className="rounded-2xl border border-outline-variant/70 bg-surface-card p-5 shadow-level-1 flex flex-col md:flex-row md:items-center justify-between gap-4"
-      >
-        <div className="flex items-start gap-3.5 min-w-0">
-          <div className="w-11 h-11 rounded-xl bg-mint-subtle text-primary flex items-center justify-center shrink-0">
-            <Icon name="palette" size={22} />
-          </div>
-          <div className="min-w-0 space-y-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-bold text-on-surface">
-                Estilo del Storefront: {styleMeta.label}
-              </h2>
-              <Badge variant="primary" size="sm">
-                {currentStyle}
-              </Badge>
-            </div>
-            <p className="text-sm text-on-surface-variant leading-relaxed">
-              {styleMeta.description}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <Link
-            href="/dashboard/settings#storefront-style"
-            className="inline-flex items-center gap-1.5 rounded-xl border border-outline-variant bg-surface-container-low/60 px-3.5 py-2 text-xs font-bold text-on-surface hover:border-primary hover:text-primary transition-colors"
-          >
-            <Icon name="tune" size={16} />
-            <span>Personalizar estilo</span>
-          </Link>
-          <Link
-            href={`/store/${activeTenant.slug}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-bold text-on-primary hover:bg-on-primary-fixed-variant transition-colors"
-          >
-            <span>Abrir tienda</span>
-            <Icon name="open_in_new" size={15} />
-          </Link>
-        </div>
-      </section>
 
       {/* Alertas operativas */}
       <div className="space-y-3">

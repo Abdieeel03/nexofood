@@ -3,18 +3,15 @@
 import React, { useEffect, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Badge } from "@/components/ui/Badge";
 import { Icon } from "@/components/ui/Icon";
-import { formatScheduleRange, getInitials } from "@/lib/format";
+import { getInitials } from "@/lib/format";
 import type { UserProfileResponse } from "@/schemas/auth.schema";
-import type { TenantResponse } from "@/schemas/tenant.schema";
 
 interface SideMenuProps {
   id: string;
   isOpen: boolean;
   onClose: () => void;
   user: UserProfileResponse | null;
-  tenant: TenantResponse | null;
   activeSlug: string | null;
   isLoggingOut: boolean;
   onOpenAuth: () => void;
@@ -26,7 +23,6 @@ export const SideMenu: React.FC<SideMenuProps> = ({
   isOpen,
   onClose,
   user,
-  tenant,
   activeSlug,
   isLoggingOut,
   onOpenAuth,
@@ -63,15 +59,6 @@ export const SideMenu: React.FC<SideMenuProps> = ({
     }
   };
 
-  const brandName = tenant?.name ?? activeSlug ?? "Tienda en Línea";
-  const brandInitials = getInitials(brandName);
-  const isStoreOpen = tenant
-    ? tenant.isActive && tenant.isOpen !== false
-    : true;
-  const scheduleText = tenant
-    ? formatScheduleRange(tenant.openingTime, tenant.closingTime)
-    : null;
-
   return (
     <dialog
       ref={dialogRef}
@@ -82,20 +69,9 @@ export const SideMenu: React.FC<SideMenuProps> = ({
     >
       <aside
         ref={sheetRef}
-        style={{
-          backgroundColor: "var(--sf-surface)",
-          color: "var(--sf-ink)",
-          borderColor: "var(--sf-border)",
-        }}
-        className="h-full w-[min(21rem,85vw)] shadow-level-3 flex flex-col border-r"
+        className="h-full w-[min(21rem,85vw)] bg-surface-card text-on-surface shadow-level-3 flex flex-col border-r border-outline-variant/60"
       >
-        <div
-          style={{
-            backgroundColor: "var(--sf-accent)",
-            color: "var(--sf-accent-ink)",
-          }}
-          className="p-5 flex items-center justify-between gap-3"
-        >
+        <div className="p-5 bg-primary text-on-primary flex items-center justify-between gap-3">
           {user ? (
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-11 h-11 rounded-full bg-white/20 font-extrabold text-sm flex items-center justify-center shrink-0">
@@ -103,29 +79,20 @@ export const SideMenu: React.FC<SideMenuProps> = ({
               </div>
               <div className="min-w-0">
                 <p className="font-bold text-sm truncate">{user.fullName}</p>
-                <p className="text-xs opacity-90 truncate">{user.email}</p>
+                <p className="text-xs text-white/85 truncate">{user.email}</p>
               </div>
             </div>
           ) : (
-            <div className="flex items-center gap-2.5 min-w-0">
-              {tenant?.logoUrl ? (
-                <Image
-                  src={tenant.logoUrl}
-                  alt=""
-                  width={36}
-                  height={36}
-                  className="w-9 h-9 rounded-xl object-cover shrink-0 bg-white"
-                />
-              ) : (
-                <span
-                  aria-hidden="true"
-                  className="w-9 h-9 rounded-xl bg-white/20 font-extrabold text-xs flex items-center justify-center shrink-0"
-                >
-                  {brandInitials}
-                </span>
-              )}
-              <span className="font-extrabold text-base tracking-tight truncate">
-                {brandName}
+            <div className="flex items-center gap-2.5">
+              <Image
+                src="/images/nexofood-logo.png"
+                alt=""
+                width={28}
+                height={28}
+                className="w-7 h-7 rounded-lg object-contain shrink-0"
+              />
+              <span className="font-extrabold text-lg tracking-tight">
+                NexoFood
               </span>
             </div>
           )}
@@ -134,112 +101,78 @@ export const SideMenu: React.FC<SideMenuProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Cerrar menú"
-            className="p-2 rounded-lg hover:bg-white/15 transition-colors cursor-pointer shrink-0"
+            className="p-2 rounded-lg text-on-primary hover:bg-white/15 transition-colors cursor-pointer shrink-0"
           >
             <Icon name="close" size={22} />
           </button>
         </div>
 
         <nav className="flex-1 flex flex-col justify-between py-4 overflow-y-auto">
-          <div className="space-y-4">
-            {tenant && (
-              <div
-                style={{
-                  backgroundColor: "var(--sf-surface-alt)",
-                  borderColor: "var(--sf-border)",
-                }}
-                className="mx-3 p-3 rounded-xl border space-y-2 text-xs"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold truncate">{tenant.name}</span>
-                  <Badge variant={isStoreOpen ? "success" : "danger"} size="sm" dot>
-                    {isStoreOpen ? "Abierto" : "Cerrado"}
-                  </Badge>
-                </div>
-                {scheduleText && (
-                  <p
-                    style={{ color: "var(--sf-muted)" }}
-                    className="flex items-center gap-1.5 tabular-nums"
-                  >
-                    <Icon name="schedule" size={14} />
-                    <span>{scheduleText}</span>
-                  </p>
-                )}
-                {tenant.address && (
-                  <p
-                    style={{ color: "var(--sf-muted)" }}
-                    className="flex items-start gap-1.5"
-                  >
-                    <Icon name="location_on" size={14} className="shrink-0 mt-0.5" />
-                    <span className="line-clamp-2">{tenant.address}</span>
-                  </p>
-                )}
-                {tenant.phone && (
-                  <p
-                    style={{ color: "var(--sf-muted)" }}
-                    className="flex items-center gap-1.5 tabular-nums"
-                  >
-                    <Icon name="call" size={14} />
-                    <span>{tenant.phone}</span>
-                  </p>
-                )}
-              </div>
+          <ul className="flex flex-col gap-1 px-3">
+            {activeSlug && (
+              <li>
+                <Link
+                  href={`/store/${encodeURIComponent(activeSlug)}`}
+                  onClick={onClose}
+                  className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-on-surface hover:bg-mint-subtle hover:text-primary transition-colors"
+                >
+                  <Icon
+                    name="restaurant_menu"
+                    size={20}
+                    className="text-primary"
+                  />
+                  <span>Menú del restaurante</span>
+                </Link>
+              </li>
             )}
 
-            <ul className="flex flex-col gap-1 px-3">
-              {activeSlug && (
-                <li>
-                  <Link
-                    href={`/store/${encodeURIComponent(activeSlug)}`}
-                    onClick={onClose}
-                    className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold hover:bg-black/5 transition-colors"
-                  >
-                    <Icon
-                      name="restaurant_menu"
-                      size={20}
-                      className="shrink-0"
-                    />
-                    <span>Menú</span>
-                  </Link>
-                </li>
-              )}
+            {activeSlug && user && (
+              <li>
+                <Link
+                  href={`/store/${encodeURIComponent(activeSlug)}/orders`}
+                  onClick={onClose}
+                  className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-on-surface hover:bg-mint-subtle hover:text-primary transition-colors"
+                >
+                  <Icon
+                    name="receipt_long"
+                    size={20}
+                    className="text-primary"
+                  />
+                  <span>Mis pedidos</span>
+                </Link>
+              </li>
+            )}
 
-              {activeSlug && user && (
-                <li>
-                  <Link
-                    href={`/store/${encodeURIComponent(activeSlug)}/orders`}
-                    onClick={onClose}
-                    className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold hover:bg-black/5 transition-colors"
-                  >
-                    <Icon name="receipt_long" size={20} className="shrink-0" />
-                    <span>Mis pedidos</span>
-                  </Link>
-                </li>
-              )}
+            {user && (
+              <li>
+                <Link
+                  href={
+                    activeSlug
+                      ? `/store/${encodeURIComponent(activeSlug)}/account`
+                      : "/account"
+                  }
+                  onClick={onClose}
+                  className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-on-surface hover:bg-mint-subtle hover:text-primary transition-colors"
+                >
+                  <Icon name="person" size={20} className="text-primary" />
+                  <span>Mi cuenta</span>
+                </Link>
+              </li>
+            )}
 
-              {user && (
-                <li>
-                  <Link
-                    href={
-                      activeSlug
-                        ? `/store/${encodeURIComponent(activeSlug)}/account`
-                        : "/account"
-                    }
-                    onClick={onClose}
-                    className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold hover:bg-black/5 transition-colors"
-                  >
-                    <Icon name="person" size={20} className="shrink-0" />
-                    <span>Mi cuenta</span>
-                  </Link>
-                </li>
-              )}
-            </ul>
-          </div>
+            <li className="pt-2 mt-2 border-t border-outline-variant/40">
+              <Link
+                href="/"
+                onClick={onClose}
+                className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-on-surface-variant hover:bg-surface-container-low hover:text-primary transition-colors"
+              >
+                <Icon name="storefront" size={20} className="text-primary" />
+                <span>Panel SaaS para restaurantes</span>
+              </Link>
+            </li>
+          </ul>
 
-          <div
-            style={{ borderColor: "var(--sf-border)" }}
-            className="p-4 border-t"
-          >
+          <div className="p-4 border-t border-outline-variant/40">
             {user ? (
               <button
                 type="button"
@@ -262,11 +195,7 @@ export const SideMenu: React.FC<SideMenuProps> = ({
                   onClose();
                   onOpenAuth();
                 }}
-                style={{
-                  backgroundColor: "var(--sf-secondary)",
-                  color: "var(--sf-secondary-ink)",
-                }}
-                className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-bold text-sm hover:opacity-90 transition-opacity cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-bold text-sm bg-secondary-container text-on-secondary hover:bg-secondary-accent transition-colors cursor-pointer"
               >
                 <Icon name="login" size={18} />
                 <span>Iniciar sesión</span>
@@ -275,11 +204,7 @@ export const SideMenu: React.FC<SideMenuProps> = ({
               <Link
                 href="/"
                 onClick={onClose}
-                style={{
-                  backgroundColor: "var(--sf-accent)",
-                  color: "var(--sf-accent-ink)",
-                }}
-                className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-bold text-sm hover:opacity-90 transition-opacity"
+                className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-bold text-sm bg-primary text-on-primary hover:bg-on-primary-fixed-variant transition-colors"
               >
                 <Icon name="login" size={18} />
                 <span>Iniciar sesión</span>

@@ -3,7 +3,6 @@ import { userResponseSchema } from "./auth.schema";
 import {
   localTimeSchema,
   passwordPolicySchema,
-  storefrontStyleEnum,
   tenantInvitationStatusEnum,
   tenantStaffRoleEnum,
   uuidSchema,
@@ -53,7 +52,6 @@ export const tenantCreateRequestSchema = z
       .optional(),
     openingTime: optionalLocalTimeField,
     closingTime: optionalLocalTimeField,
-    storefrontStyle: storefrontStyleEnum.optional(),
   })
   .refine((data) => (data.latitude == null) === (data.longitude == null), {
     message: "Debes enviar latitud y longitud juntas",
@@ -98,7 +96,6 @@ export const tenantUpdateRequestSchema = z
     isActive: z.boolean().optional(),
     openingTime: optionalLocalTimeField,
     closingTime: optionalLocalTimeField,
-    storefrontStyle: storefrontStyleEnum.optional(),
     isOpen: z.boolean().optional(),
   })
   .refine((data) => (data.latitude == null) === (data.longitude == null), {
@@ -117,13 +114,6 @@ export const tenantUpdateRequestSchema = z
     }
   );
 export type TenantUpdateRequest = z.infer<typeof tenantUpdateRequestSchema>;
-
-export const tenantStyleUpdateRequestSchema = z.object({
-  storefrontStyle: storefrontStyleEnum,
-});
-export type TenantStyleUpdateRequest = z.infer<
-  typeof tenantStyleUpdateRequestSchema
->;
 
 export const tenantStatusRequestSchema = z.object({
   isActive: z.boolean(),
@@ -227,7 +217,6 @@ export const tenantResponseSchema = z.object({
   slug: z.string(),
   logoUrl: z.string().nullable(),
   bannerUrl: z.string().nullable(),
-  storefrontStyle: storefrontStyleEnum.optional().default("MODERN"),
   phone: z.string().nullable(),
   address: z.string().nullable(),
   latitude: z.number().nullable(),

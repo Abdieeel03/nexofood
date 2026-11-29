@@ -34,7 +34,6 @@ import {
 import { SUBSCRIPTION_STATUS_META } from "@/lib/order-state-machine";
 import { useSessionTenant } from "@/modules/app/components/SessionTenantProvider";
 import { PendingInvitationsBanner } from "@/modules/notifications";
-import { StoreStyleSelector } from "@/modules/tutorials";
 import {
   SubscriptionCardFormModal,
   useSubscriptionPaymentConfig,
@@ -301,7 +300,6 @@ export function OnboardingFlow() {
       longitude: null,
       openingTime: "09:00",
       closingTime: "23:00",
-      storefrontStyle: "MODERN",
     },
   });
 
@@ -356,7 +354,6 @@ export function OnboardingFlow() {
         defaultDeliveryFee: values.defaultDeliveryFee,
         openingTime: toApiLocalTime(values.openingTime),
         closingTime: toApiLocalTime(values.closingTime),
-        storefrontStyle: values.storefrontStyle ?? "MODERN",
       });
 
       return apiClient.post<TenantResponse>("/tenants", payload, {
@@ -1045,28 +1042,6 @@ export function OnboardingFlow() {
                   </p>
                 )}
               </div>
-            </div>
-
-            <div className="pt-2 space-y-3">
-              <div>
-                <p className="text-sm font-bold text-on-surface">
-                  Estilo visual del storefront
-                </p>
-                <p className="text-xs text-on-surface-variant">
-                  Elige la plantilla inicial para tu tienda online. Podrás cambiarla en cualquier momento desde Configuración.
-                </p>
-              </div>
-              <Controller
-                control={tenantForm.control}
-                name="storefrontStyle"
-                render={({ field }) => (
-                  <StoreStyleSelector
-                    value={field.value ?? "MODERN"}
-                    onChange={field.onChange}
-                    slug={watchedSlug}
-                  />
-                )}
-              />
             </div>
 
             <div className="pt-2 space-y-3">

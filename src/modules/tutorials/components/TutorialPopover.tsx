@@ -4,9 +4,7 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { useSessionTenant } from "@/modules/app/components/SessionTenantProvider";
 import { useTutorial } from "../context/TutorialContext";
-import { StoreStyleSelector } from "./StoreStyleSelector";
 
 type PopoverDivElement = HTMLDivElement & {
   showPopover?: () => void;
@@ -20,7 +18,6 @@ export function TutorialPopover({
 }: {
   openedManually: boolean;
 }) {
-  const { activeTenant } = useSessionTenant();
   const {
     activeTour,
     currentStepIndex,
@@ -244,16 +241,6 @@ export function TutorialPopover({
               </li>
             ))}
           </ol>
-        )}
-
-        {/* Selector de estilo embebido (owner-welcome paso 2) */}
-        {step.embedStoreStyleSelector && activeTenant && (
-          <StoreStyleSelector
-            tenantId={activeTenant.id}
-            currentStyle={activeTenant.storefrontStyle}
-            slug={activeTenant.slug}
-            compact
-          />
         )}
 
         {/* Enlaces directos de siguiente acción */}

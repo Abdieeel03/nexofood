@@ -93,14 +93,6 @@ export type NotificationActionStatus = z.infer<
 export const invitationActionTypeEnum = z.enum(["ACCEPT", "REJECT"]);
 export type InvitationActionType = z.infer<typeof invitationActionTypeEnum>;
 
-export const storefrontStyleEnum = z.enum([
-  "MODERN",
-  "MINIMALIST",
-  "ENTERPRISE",
-  "CLASSIC",
-]);
-export type StorefrontStyle = z.infer<typeof storefrontStyleEnum>;
-
 export const expenseTypeEnum = z.enum([
   "OPERATING",
   "NON_OPERATING",

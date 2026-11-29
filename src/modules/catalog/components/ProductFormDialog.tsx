@@ -2,7 +2,7 @@
 
 import React, { useEffect, useId, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { Alert, Button, Dialog } from "@/components/ui";
 import { ImageUploadField } from "@/components/ui/ImageUploadField";
@@ -51,6 +51,15 @@ const productFormSchema = z.object({
       (val) => Number(val.toFixed(2)) === val,
       "Máximo 2 decimales permitidos"
     ),
+  cost: z
+    .number({ error: "Ingresa un costo válido" })
+    .min(0, "El costo mínimo es S/ 0.00")
+    .max(999999.99, "El costo máximo es S/ 999,999.99")
+    .refine(
+      (val) => Number(val.toFixed(2)) === val,
+      "Máximo 2 decimales permitidos"
+    )
+    .optional(),
   stock: z
     .number({ error: "Ingresa un stock válido" })
     .int("El stock debe ser un entero")
@@ -68,6 +77,12 @@ const productFormSchema = z.object({
 });
 
 type ProductFormValues = z.infer<typeof productFormSchema>;
+
+const optionalCostTransform = (value: unknown) => {
+  if (value === "" || value === null || value === undefined) return 0;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : NaN;
+};
 
 interface ProductFormDialogProps {
   tenantId: string;
@@ -146,11 +161,15 @@ const ProductFormInner: React.FC<ProductFormInnerProps> = ({
       categoryId: "",
       taxId: "",
       price: 15,
+      cost: 0,
       stock: 10,
       imageUrl: "",
       isAvailable: true,
     },
   });
+
+  const watchedPrice = useWatch({ control, name: "price" });
+  const watchedCost = useWatch({ control, name: "cost" });
 
   useEffect(() => {
     if (isEditing && detailQuery.data) {
@@ -160,6 +179,7 @@ const ProductFormInner: React.FC<ProductFormInnerProps> = ({
         categoryId: detailQuery.data.categoryId ?? "",
         taxId: detailQuery.data.taxId ?? "",
         price: detailQuery.data.basePrice,
+        cost: detailQuery.data.cost ?? 0,
         stock: detailQuery.data.stock,
         imageUrl: detailQuery.data.imageUrl ?? "",
         isAvailable: detailQuery.data.isAvailable,
@@ -198,6 +218,7 @@ const ProductFormInner: React.FC<ProductFormInnerProps> = ({
       taxId:
         values.taxId && values.taxId.trim().length > 0 ? values.taxId : null,
       price: values.price,
+      cost: values.cost ?? 0,
       stock: values.stock,
       imageUrl:
         values.imageUrl && values.imageUrl.trim().length > 0
@@ -383,7 +404,7 @@ const ProductFormInner: React.FC<ProductFormInnerProps> = ({
         </CatalogFormField>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <CatalogFormField
           id={`${formId}-price`}
           label="Precio base (S/)"
@@ -406,6 +427,31 @@ const ProductFormInner: React.FC<ProductFormInnerProps> = ({
             )}
             {...withInputFilter(
               register("price", { valueAsNumber: true }),
+              filterDecimalInput
+            )}
+          />
+        </CatalogFormField>
+
+        <CatalogFormField
+          id={`${formId}-cost`}
+          label="Costo unitario (S/)"
+          error={errors.cost?.message}
+          helperText="Alimenta la utilidad bruta y márgenes del Dashboard del propietario."
+        >
+          <input
+            id={`${formId}-cost`}
+            type="text"
+            inputMode="decimal"
+            placeholder="0.00"
+            className={`${inputClassName(Boolean(errors.cost))} tabular-nums`}
+            onKeyDown={(e) => handleNumericKeyDown(e, { allowDecimal: true })}
+            {...getFieldAriaProps(
+              `${formId}-cost`,
+              errors.cost?.message,
+              true
+            )}
+            {...withInputFilter(
+              register("cost", { setValueAs: optionalCostTransform }),
               filterDecimalInput
             )}
           />
@@ -438,6 +484,27 @@ const ProductFormInner: React.FC<ProductFormInnerProps> = ({
           />
         </CatalogFormField>
       </div>
+
+      {typeof watchedPrice === "number" &&
+        Number.isFinite(watchedPrice) &&
+        watchedPrice > 0 &&
+        typeof watchedCost === "number" &&
+        Number.isFinite(watchedCost) && (
+          <div className="rounded-xl border border-outline-variant/60 bg-surface-container-low/50 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-on-surface-variant">
+              Margen bruto unitario estimado (precio base − costo):
+            </span>
+            <span
+              className={`font-extrabold tabular-nums ${
+                watchedPrice - watchedCost >= 0 ? "text-primary" : "text-error"
+              }`}
+            >
+              {formatCurrencyPEN(watchedPrice - watchedCost)} (
+              {(((watchedPrice - watchedCost) / watchedPrice) * 100).toFixed(1)}
+              %)
+            </span>
+          </div>
+        )}
 
       <Controller
         control={control}

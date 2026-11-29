@@ -232,6 +232,32 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({
       },
     },
     {
+      key: "cost",
+      header: "Costo / Margen",
+      align: "right",
+      render: (product) => {
+        const unitCost = product.cost ?? 0;
+        const unitMargin = product.price - unitCost;
+        const marginPct =
+          product.price > 0 ? (unitMargin / product.price) * 100 : 0;
+
+        return (
+          <div className="flex flex-col items-end gap-0.5 tabular-nums">
+            <span className="font-semibold text-on-surface">
+              {formatCurrencyPEN(unitCost)}
+            </span>
+            <span
+              className={`text-xs font-semibold ${
+                unitMargin >= 0 ? "text-primary" : "text-error"
+              }`}
+            >
+              Margen: {formatCurrencyPEN(unitMargin)} ({marginPct.toFixed(0)}%)
+            </span>
+          </div>
+        );
+      },
+    },
+    {
       key: "stock",
       header: "Stock",
       align: "center",

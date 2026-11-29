@@ -27,8 +27,8 @@ export async function generateMetadata({
       { schema: tenantResponseSchema }
     );
     return {
-      title: tenant.name,
-      description: `Menú y pedidos en línea de ${tenant.name} en NexoFood.`,
+      title: { absolute: tenant.name },
+      description: `Menú oficial y pedidos en línea de ${tenant.name}.`,
     };
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) {
@@ -68,6 +68,7 @@ export default async function StoreSlugPage({ params }: StoreSlugPageProps) {
           tenantSlug: initialTenant.slug,
           logoUrl: initialTenant.logoUrl,
           bannerUrl: initialTenant.bannerUrl,
+          storefrontStyle: initialTenant.storefrontStyle ?? "MODERN",
           onlinePaymentsEnabled: initialTenant.onlinePaymentsEnabled,
           openingTime: initialTenant.openingTime,
           closingTime: initialTenant.closingTime,

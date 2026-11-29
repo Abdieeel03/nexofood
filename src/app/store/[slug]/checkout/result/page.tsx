@@ -6,7 +6,7 @@ import { CheckoutResultView } from "@/modules/store/components/CheckoutResultVie
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Resultado del pago",
+  title: { absolute: "Resultado del pago" },
 };
 
 interface CheckoutResultPageProps {

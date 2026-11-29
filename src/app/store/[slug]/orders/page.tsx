@@ -6,7 +6,7 @@ import { StorefrontOrdersView } from "@/modules/store/components/StorefrontOrder
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Mis pedidos",
+  title: { absolute: "Mis pedidos" },
 };
 
 interface StoreOrdersPageProps {

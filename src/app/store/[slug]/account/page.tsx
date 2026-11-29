@@ -8,7 +8,7 @@ import { AccountManager } from "@/modules/account";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Mi cuenta",
+  title: { absolute: "Mi cuenta" },
 };
 
 interface StoreSlugAccountPageProps {

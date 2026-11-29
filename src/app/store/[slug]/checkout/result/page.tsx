@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { ErrorStateView } from "@/components/ui/ErrorStateView";
+import { resolveStoreTenantOrNotFound } from "@/lib/store-server";
 import { CheckoutResultView } from "@/modules/store/components/CheckoutResultView";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Resultado del pago",
+  title: { absolute: "Resultado del pago" },
 };
 
 interface CheckoutResultPageProps {
@@ -17,6 +19,11 @@ export default async function StoreCheckoutResultPage({
   searchParams,
 }: CheckoutResultPageProps) {
   const { slug } = await params;
+  const tenantResult = await resolveStoreTenantOrNotFound(slug);
+  if (!tenantResult.ok) {
+    return <ErrorStateView status={tenantResult.errorStatus} context="store" />;
+  }
+
   const resolvedSearch = await searchParams;
   const rawPaymentId =
     typeof resolvedSearch.paymentId === "string"
@@ -26,6 +33,9 @@ export default async function StoreCheckoutResultPage({
         : null;
 
   return (
-    <CheckoutResultView slug={slug} initialPaymentId={rawPaymentId} />
+    <CheckoutResultView
+      slug={tenantResult.tenant.slug}
+      initialPaymentId={rawPaymentId}
+    />
   );
 }

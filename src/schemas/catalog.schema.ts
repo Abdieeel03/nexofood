@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { uuidSchema } from "./common.schema";
+import { storefrontStyleEnum, uuidSchema } from "./common.schema";
 
 // ─── Request DTOs (4. Catalog) ───────────────────────────────────────────────
 
@@ -138,6 +138,11 @@ export const productRequestSchema = z.object({
     .min(0.01, "El precio mínimo es 0.01")
     .max(999999.99, "El precio máximo es 999999.99")
     .optional(),
+  cost: z
+    .number({ error: "El costo debe ser numérico" })
+    .min(0, "El costo mínimo es 0.00")
+    .max(999999.99, "El costo máximo es 999999.99")
+    .optional(),
   imageUrl: z
     .string()
     .max(500, "La URL de imagen no puede exceder 500 caracteres")
@@ -227,6 +232,7 @@ export const productResponseSchema = z.object({
   description: z.string().nullable(),
   price: z.number(),
   basePrice: z.number(),
+  cost: z.number().optional().default(0),
   prices: z.array(productPriceResponseSchema),
   imageUrl: z.string().nullable(),
   stock: z.number().int(),
@@ -279,6 +285,7 @@ export const storefrontMenuResponseSchema = z.object({
   tenantSlug: z.string(),
   logoUrl: z.string().nullable(),
   bannerUrl: z.string().nullable(),
+  storefrontStyle: storefrontStyleEnum.optional().default("MODERN"),
   onlinePaymentsEnabled: z.boolean(),
   openingTime: z.string().nullable().optional().default(null),
   closingTime: z.string().nullable().optional().default(null),

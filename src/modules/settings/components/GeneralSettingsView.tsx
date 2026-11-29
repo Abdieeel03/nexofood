@@ -14,6 +14,12 @@ import { ImageUploadField } from "@/components/ui/ImageUploadField";
 import { MapPicker } from "@/components/ui/MapPicker";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import {
+  filterDecimalInput,
+  filterIntegerInput,
+  handleNumericKeyDown,
+  withInputFilter,
+} from "@/lib/input-filters";
+import {
   formatLocalTime,
   formatScheduleRange,
   toApiLocalTime,
@@ -25,6 +31,7 @@ import {
 } from "@/lib/permissions";
 import { EmptyState } from "@/modules/app/components/EmptyState";
 import { useSessionTenant } from "@/modules/app/components/SessionTenantProvider";
+import { StoreStyleSelector } from "@/modules/tutorials";
 import { cleanPayload } from "@/schemas/common.schema";
 import {
   tenantResponseSchema,
@@ -79,6 +86,7 @@ export function GeneralSettingsView() {
       longitude: null,
       openingTime: "",
       closingTime: "",
+      storefrontStyle: "MODERN",
       isOpen: true,
     },
   });
@@ -97,6 +105,7 @@ export function GeneralSettingsView() {
       longitude: activeTenant.longitude ?? null,
       openingTime: formatLocalTime(activeTenant.openingTime),
       closingTime: formatLocalTime(activeTenant.closingTime),
+      storefrontStyle: activeTenant.storefrontStyle ?? "MODERN",
       isOpen: activeTenant.isOpen ?? true,
     });
   }, [activeTenant, form]);
@@ -125,6 +134,8 @@ export function GeneralSettingsView() {
         longitude: hasBothCoords ? values.longitude : undefined,
         openingTime: toApiLocalTime(values.openingTime),
         closingTime: toApiLocalTime(values.closingTime),
+        storefrontStyle:
+          values.storefrontStyle ?? activeTenant.storefrontStyle ?? "MODERN",
         isOpen: values.isOpen,
       });
 
@@ -343,6 +354,34 @@ export function GeneralSettingsView() {
         )}
       </section>
 
+      {/* Estilo visual del storefront */}
+      <section
+        id="storefront-style"
+        className="rounded-2xl border border-outline-variant/60 bg-surface-card p-6 shadow-level-1 space-y-4"
+      >
+        <div>
+          <h2 className="text-base font-bold text-on-surface">
+            Estilo visual del storefront
+          </h2>
+          <p className="text-sm text-on-surface-variant mt-0.5">
+            Elige la plantilla pública de tu carta digital. Los cambios se guardan al instante para{" "}
+            <strong>/store/{activeTenant.slug}</strong>.
+          </p>
+        </div>
+
+        <StoreStyleSelector
+          tenantId={activeTenant.id}
+          currentStyle={activeTenant.storefrontStyle}
+          slug={activeTenant.slug}
+          disabled={!canEdit}
+          onStyleSaved={(updated) => {
+            form.setValue("storefrontStyle", updated.storefrontStyle, {
+              shouldDirty: false,
+            });
+          }}
+        />
+      </section>
+
       {/* Formulario General */}
       <section className="rounded-2xl border border-outline-variant/60 bg-surface-card p-6 shadow-level-1">
         <form
@@ -407,15 +446,23 @@ export function GeneralSettingsView() {
                 htmlFor={`${baseId}-phone`}
                 className="block text-sm font-semibold text-on-surface mb-1.5"
               >
-                Teléfono de contacto
+                Teléfono de contacto{" "}
+                <span className="font-normal text-on-surface-variant">
+                  (máx. 9 dígitos)
+                </span>
               </label>
               <input
                 id={`${baseId}-phone`}
                 type="tel"
+                inputMode="numeric"
                 autoComplete="tel"
-                maxLength={20}
+                maxLength={9}
+                placeholder="987654321"
                 disabled={!canEdit}
-                {...form.register("phone")}
+                onKeyDown={(e) => handleNumericKeyDown(e)}
+                {...withInputFilter(form.register("phone"), (v) =>
+                  filterIntegerInput(v, { maxLength: 9 })
+                )}
                 className={inputClass}
               />
             </div>
@@ -447,15 +494,20 @@ export function GeneralSettingsView() {
               </label>
               <input
                 id={`${baseId}-radius`}
-                type="number"
-                step="0.5"
-                min={0}
-                max={100}
+                type="text"
+                inputMode="decimal"
+                placeholder="5.0"
                 disabled={!canEdit}
                 aria-invalid={Boolean(form.formState.errors.deliveryRadiusKm)}
-                {...form.register("deliveryRadiusKm", {
-                  setValueAs: optionalNumberTransform,
-                })}
+                onKeyDown={(e) =>
+                  handleNumericKeyDown(e, { allowDecimal: true })
+                }
+                {...withInputFilter(
+                  form.register("deliveryRadiusKm", {
+                    setValueAs: optionalNumberTransform,
+                  }),
+                  filterDecimalInput
+                )}
                 className={`${inputClass} tabular-nums`}
               />
               {form.formState.errors.deliveryRadiusKm && (
@@ -474,15 +526,20 @@ export function GeneralSettingsView() {
               </label>
               <input
                 id={`${baseId}-fee`}
-                type="number"
-                step="0.5"
-                min={0}
-                max={1000}
+                type="text"
+                inputMode="decimal"
+                placeholder="5.00"
                 disabled={!canEdit}
                 aria-invalid={Boolean(form.formState.errors.defaultDeliveryFee)}
-                {...form.register("defaultDeliveryFee", {
-                  setValueAs: optionalNumberTransform,
-                })}
+                onKeyDown={(e) =>
+                  handleNumericKeyDown(e, { allowDecimal: true })
+                }
+                {...withInputFilter(
+                  form.register("defaultDeliveryFee", {
+                    setValueAs: optionalNumberTransform,
+                  }),
+                  filterDecimalInput
+                )}
                 className={`${inputClass} tabular-nums`}
               />
               {form.formState.errors.defaultDeliveryFee && (
@@ -536,80 +593,85 @@ export function GeneralSettingsView() {
               />
             </div>
 
-            <div>
-              <label
-                htmlFor={`${baseId}-openingTime`}
-                className="block text-sm font-semibold text-on-surface mb-1.5"
-              >
-                Hora de apertura (LocalTime)
-              </label>
-              <input
-                id={`${baseId}-openingTime`}
-                type="time"
-                step={60}
-                disabled={!canEdit}
-                aria-invalid={Boolean(form.formState.errors.openingTime)}
-                {...form.register("openingTime")}
-                className={`${inputClass} tabular-nums`}
-              />
-              {form.formState.errors.openingTime && (
-                <p className="mt-1 text-xs font-semibold text-error">
-                  {form.formState.errors.openingTime.message}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor={`${baseId}-closingTime`}
-                className="block text-sm font-semibold text-on-surface mb-1.5"
-              >
-                Hora de cierre (LocalTime)
-              </label>
-              <input
-                id={`${baseId}-closingTime`}
-                type="time"
-                step={60}
-                disabled={!canEdit}
-                aria-invalid={Boolean(form.formState.errors.closingTime)}
-                {...form.register("closingTime")}
-                className={`${inputClass} tabular-nums`}
-              />
-              <p className="mt-1 text-xs text-on-surface-variant">
-                StoreScheduleScheduler abre y cierra automáticamente según este
-                rango y envía avisos 15 min antes.
-              </p>
-              {form.formState.errors.closingTime && (
-                <p className="mt-1 text-xs font-semibold text-error">
-                  {form.formState.errors.closingTime.message}
-                </p>
-              )}
-            </div>
-
-            <div className="md:col-span-2">
-              <label className="flex items-start gap-3 rounded-xl border border-outline-variant bg-surface-container-low/50 p-3.5 cursor-pointer">
+            <div
+              id="settings-schedule-section"
+              className="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-4"
+            >
+              <div>
+                <label
+                  htmlFor={`${baseId}-openingTime`}
+                  className="block text-sm font-semibold text-on-surface mb-1.5"
+                >
+                  Hora de apertura (LocalTime)
+                </label>
                 <input
-                  type="checkbox"
+                  id={`${baseId}-openingTime`}
+                  type="time"
+                  step={60}
                   disabled={!canEdit}
-                  {...form.register("isOpen")}
-                  className="mt-0.5 h-5 w-5 accent-primary cursor-pointer"
+                  aria-invalid={Boolean(form.formState.errors.openingTime)}
+                  {...form.register("openingTime")}
+                  className={`${inputClass} tabular-nums`}
                 />
-                <div className="min-w-0">
-                  <span className="text-sm font-bold text-on-surface block">
-                    Restaurante abierto para recibir pedidos (isOpen)
-                  </span>
-                  <span className="text-xs text-on-surface-variant">
-                    Desmárcalo para cerrar temporalmente la recepción de pedidos
-                    en el storefront. Nota: si tienes horario configurado y la
-                    hora actual está fuera de rango, el servidor forzará{" "}
-                    <code>isOpen = false</code>.
-                  </span>
-                </div>
-              </label>
+                {form.formState.errors.openingTime && (
+                  <p className="mt-1 text-xs font-semibold text-error">
+                    {form.formState.errors.openingTime.message}
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label
+                  htmlFor={`${baseId}-closingTime`}
+                  className="block text-sm font-semibold text-on-surface mb-1.5"
+                >
+                  Hora de cierre (LocalTime)
+                </label>
+                <input
+                  id={`${baseId}-closingTime`}
+                  type="time"
+                  step={60}
+                  disabled={!canEdit}
+                  aria-invalid={Boolean(form.formState.errors.closingTime)}
+                  {...form.register("closingTime")}
+                  className={`${inputClass} tabular-nums`}
+                />
+                <p className="mt-1 text-xs text-on-surface-variant">
+                  StoreScheduleScheduler abre y cierra automáticamente según este
+                  rango y envía avisos 15 min antes.
+                </p>
+                {form.formState.errors.closingTime && (
+                  <p className="mt-1 text-xs font-semibold text-error">
+                    {form.formState.errors.closingTime.message}
+                  </p>
+                )}
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="flex items-start gap-3 rounded-xl border border-outline-variant bg-surface-container-low/50 p-3.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    disabled={!canEdit}
+                    {...form.register("isOpen")}
+                    className="mt-0.5 h-5 w-5 accent-primary cursor-pointer"
+                  />
+                  <div className="min-w-0">
+                    <span className="text-sm font-bold text-on-surface block">
+                      Restaurante abierto para recibir pedidos (isOpen)
+                    </span>
+                    <span className="text-xs text-on-surface-variant">
+                      Desmárcalo para cerrar temporalmente la recepción de pedidos
+                      en el storefront. Nota: si tienes horario configurado y la
+                      hora actual está fuera de rango, el servidor forzará{" "}
+                      <code>isOpen = false</code>.
+                    </span>
+                  </div>
+                </label>
+              </div>
             </div>
           </div>
 
-          <div className="pt-2 space-y-3">
+          <div id="settings-coverage-section" className="pt-2 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-bold text-on-surface">
                 Ubicación del restaurante y radio de cobertura

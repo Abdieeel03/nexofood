@@ -1,0 +1,265 @@
+/* ==========================================================================
+   Storefront Multi-Theme System — Stitch Designs
+   (MODERN, MINIMALIST, ENTERPRISE, CLASSIC)
+   ========================================================================== */
+
+.sf-shell {
+  --sf-in-oklab: ;
+  --sf-bg: #fbf8ff;
+  --sf-surface: #ffffff;
+  --sf-surface-low: #f4f2fd;
+  --sf-surface-alt: #eeedf7;
+  --sf-surface-high: #e8e7f1;
+  --sf-ink: #1a1b22;
+  --sf-muted: #584237;
+  --sf-outline: #8c7164;
+  --sf-inverse-bg: #2f3038;
+  --sf-inverse-ink: #f1effa;
+  --sf-accent: #9d4300;
+  --sf-accent-container: #f97316;
+  --sf-accent-hover: #ea580c;
+  --sf-accent-fixed: #ffdbca;
+  --sf-accent-fixed-ink: #341100;
+  --sf-accent-ink: #ffffff;
+  --sf-secondary: #f97316;
+  --sf-secondary-hover: #ea580c;
+  --sf-secondary-ink: #ffffff;
+  --sf-tertiary-fixed: #ffdf9f;
+  --sf-tertiary-fixed-ink: #261a00;
+  --sf-border: rgba(224, 192, 177, 0.55);
+  --sf-border-strong: #8c7164;
+  --sf-radius: 1rem;
+  --sf-radius-lg: 1.5rem;
+  --sf-shadow: 0 4px 16px -2px rgba(24, 24, 27, 0.05);
+  --sf-shadow-hover: 0 12px 32px -4px rgba(249, 115, 22, 0.15);
+  --sf-font-display: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+  --sf-font-body: var(--font-inter), "Inter", system-ui, sans-serif;
+  --sf-header-bg: rgba(255, 255, 255, 0.9);
+  --sf-header-ink: #1a1b22;
+  --sf-header-muted: #584237;
+  --sf-header-border: rgba(224, 192, 177, 0.4);
+  --sf-footer-bg: #f4f2fd;
+  --sf-footer-ink: #1a1b22;
+  --sf-footer-muted: #584237;
+  --sf-footer-border: rgba(224, 192, 177, 0.45);
+
+  background-color: var(--sf-bg);
+  color: var(--sf-ink);
+  font-family: var(--sf-font-body);
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  .sf-shell {
+    --sf-in-oklab: in oklab;
+  }
+}
+
+/* ─── Theme 1: MODERN (Sizzle & Spoon Kitchen — Default) ──────────────────── */
+:where([data-store-style="MODERN"]) {
+  --sf-bg: #fbf8ff;
+  --sf-surface: #ffffff;
+  --sf-surface-low: #f4f2fd;
+  --sf-surface-alt: #eeedf7;
+  --sf-surface-high: #e8e7f1;
+  --sf-ink: #1a1b22;
+  --sf-muted: #584237;
+  --sf-outline: #8c7164;
+  --sf-inverse-bg: #2f3038;
+  --sf-inverse-ink: #f1effa;
+  --sf-accent: #9d4300;
+  --sf-accent-container: #f97316;
+  --sf-accent-hover: #ea580c;
+  --sf-accent-fixed: #ffdbca;
+  --sf-accent-fixed-ink: #341100;
+  --sf-accent-ink: #ffffff;
+  --sf-secondary: #f97316;
+  --sf-secondary-hover: #ea580c;
+  --sf-secondary-ink: #ffffff;
+  --sf-tertiary-fixed: #ffdf9f;
+  --sf-tertiary-fixed-ink: #261a00;
+  --sf-border: rgba(224, 192, 177, 0.55);
+  --sf-border-strong: #8c7164;
+  --sf-radius: 1rem;
+  --sf-radius-lg: 2rem;
+  --sf-shadow: 0 4px 16px -2px rgba(24, 24, 27, 0.05);
+  --sf-shadow-hover: 0 12px 32px -4px rgba(249, 115, 22, 0.16);
+  --sf-font-display: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+  --sf-font-body: var(--font-inter), "Inter", system-ui, sans-serif;
+  --sf-header-bg: rgba(255, 255, 255, 0.9);
+  --sf-header-ink: #1a1b22;
+  --sf-header-muted: #584237;
+  --sf-header-border: rgba(224, 192, 177, 0.4);
+  --sf-footer-bg: #f4f2fd;
+  --sf-footer-ink: #1a1b22;
+  --sf-footer-muted: #584237;
+  --sf-footer-border: rgba(224, 192, 177, 0.45);
+}
+
+/* ─── Theme 2: MINIMALIST (Komorebi & Stone) ──────────────────────────────── */
+:where([data-store-style="MINIMALIST"]) {
+  --sf-bg: #f7f9fb;
+  --sf-surface: #ffffff;
+  --sf-surface-low: #f2f4f6;
+  --sf-surface-alt: #eceef0;
+  --sf-surface-high: #e6e8ea;
+  --sf-ink: #191c1e;
+  --sf-muted: #3c4a42;
+  --sf-outline: #6c7a71;
+  --sf-inverse-bg: #2d3133;
+  --sf-inverse-ink: #eff1f3;
+  --sf-accent: #006c49;
+  --sf-accent-container: #10b981;
+  --sf-accent-hover: #005236;
+  --sf-accent-fixed: #6ffbbe;
+  --sf-accent-fixed-ink: #002113;
+  --sf-accent-ink: #ffffff;
+  --sf-secondary: #006c49;
+  --sf-secondary-hover: #005236;
+  --sf-secondary-ink: #ffffff;
+  --sf-tertiary-fixed: #ffdad7;
+  --sf-tertiary-fixed-ink: #410005;
+  --sf-border: rgba(187, 202, 191, 0.55);
+  --sf-border-strong: #6c7a71;
+  --sf-radius: 0.5rem;
+  --sf-radius-lg: 0.75rem;
+  --sf-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+  --sf-shadow-hover: 0 8px 24px -6px rgba(15, 23, 42, 0.08);
+  --sf-font-display: var(--font-newsreader), "Newsreader", Georgia, serif;
+  --sf-font-body: var(--font-plus-jakarta), "Plus Jakarta Sans", system-ui, sans-serif;
+  --sf-header-bg: rgba(247, 249, 251, 0.85);
+  --sf-header-ink: #191c1e;
+  --sf-header-muted: #3c4a42;
+  --sf-header-border: rgba(187, 202, 191, 0.45);
+  --sf-footer-bg: #f2f4f6;
+  --sf-footer-ink: #191c1e;
+  --sf-footer-muted: #3c4a42;
+  --sf-footer-border: rgba(187, 202, 191, 0.45);
+}
+
+/* ─── Theme 3: ENTERPRISE (Enterprise Soft — GourmetCorp Dining) ──────────── */
+:where([data-store-style="ENTERPRISE"]) {
+  --sf-bg: #f8f9fd;
+  --sf-surface: #ffffff;
+  --sf-surface-low: #f4f6fd;
+  --sf-surface-alt: #eaedff;
+  --sf-surface-high: #e2e7ff;
+  --sf-ink: #192238;
+  --sf-muted: #596073;
+  --sf-outline: #8990a2;
+  --sf-inverse-bg: #00236f;
+  --sf-inverse-ink: #ffffff;
+  --sf-accent: #00236f;
+  --sf-accent-container: #1e3a8a;
+  --sf-accent-hover: #1e3a8a;
+  --sf-accent-fixed: #dae2fd;
+  --sf-accent-fixed-ink: #00236f;
+  --sf-accent-ink: #ffffff;
+  --sf-secondary: #904d00;
+  --sf-secondary-hover: #b45f00;
+  --sf-secondary-ink: #ffffff;
+  --sf-tertiary-fixed: #fe932c;
+  --sf-tertiary-fixed-ink: #ffffff;
+  --sf-border: #dbe0ee;
+  --sf-border-strong: #8990a2;
+  --sf-radius: 1rem;
+  --sf-radius-lg: 1.5rem;
+  --sf-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  --sf-shadow-hover: 0 10px 24px -6px rgba(15, 23, 42, 0.09);
+  --sf-font-display: var(--font-hanken), "Hanken Grotesk", system-ui, sans-serif;
+  --sf-font-body: var(--font-ibm-plex), "IBM Plex Sans", system-ui, sans-serif;
+  --sf-header-bg: rgba(255, 255, 255, 0.92);
+  --sf-header-ink: #192238;
+  --sf-header-muted: #596073;
+  --sf-header-border: #f1f5f9;
+  --sf-footer-bg: #ffffff;
+  --sf-footer-ink: #192238;
+  --sf-footer-muted: #64748b;
+  --sf-footer-border: #e2e8f0;
+}
+
+/* ─── Theme 4: CLASSIC (La Gran Taberna Familiar) ──────────────────────────── */
+:where([data-store-style="CLASSIC"]) {
+  --sf-bg: #fff8f6;
+  --sf-surface: #ffffff;
+  --sf-surface-low: #fff1ed;
+  --sf-surface-alt: #ffe9e4;
+  --sf-surface-high: #ffe2db;
+  --sf-ink: #380c02;
+  --sf-muted: #57423c;
+  --sf-outline: #8b716a;
+  --sf-inverse-bg: #542112;
+  --sf-inverse-ink: #ffede9;
+  --sf-accent: #781f00;
+  --sf-accent-container: #9a3412;
+  --sf-accent-hover: #b6191a;
+  --sf-accent-fixed: #ffdbd1;
+  --sf-accent-fixed-ink: #3a0a00;
+  --sf-accent-ink: #ffffff;
+  --sf-secondary: #b6191a;
+  --sf-secondary-hover: #93000b;
+  --sf-secondary-ink: #ffffff;
+  --sf-tertiary-fixed: #ffdcc0;
+  --sf-tertiary-fixed-ink: #2d1600;
+  --sf-border: #dec0b7;
+  --sf-border-strong: #8b716a;
+  --sf-radius: 0.5rem;
+  --sf-radius-lg: 0.75rem;
+  --sf-shadow: 0 2px 8px rgba(56, 12, 2, 0.05);
+  --sf-shadow-hover: 0 12px 28px -6px rgba(120, 31, 0, 0.14);
+  --sf-font-display: var(--font-playfair), "Playfair Display", Georgia, serif;
+  --sf-font-body: var(--font-literata), "Literata", Georgia, serif;
+  --sf-header-bg: rgba(255, 248, 246, 0.9);
+  --sf-header-ink: #380c02;
+  --sf-header-muted: #57423c;
+  --sf-header-border: rgba(222, 192, 183, 0.55);
+  --sf-footer-bg: #fff1ed;
+  --sf-footer-ink: #380c02;
+  --sf-footer-muted: #57423c;
+  --sf-footer-border: rgba(222, 192, 183, 0.55);
+}
+
+/* ─── Browser surface & accessibility harmonisation inside Storefront ─────── */
+.sf-shell ::selection {
+  background-color: var(--sf-accent);
+  color: var(--sf-accent-ink);
+}
+
+.sf-shell :focus-visible {
+  outline: 2px solid var(--sf-accent);
+  outline-offset: 2px;
+}
+
+.sf-shell input,
+.sf-shell textarea,
+.sf-shell select {
+  caret-color: var(--sf-accent);
+}
+
+.sf-font-display {
+  font-family: var(--sf-font-display);
+}
+
+.sf-font-body {
+  font-family: var(--sf-font-body);
+}
+
+.sf-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.sf-no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sf-shell * {
+    scroll-behavior: auto !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .sf-shell article,
+  .sf-shell button {
+    border-color: CanvasText;
+  }
+}

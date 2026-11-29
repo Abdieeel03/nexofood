@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { Badge } from "@/components/ui/Badge";
@@ -11,6 +12,7 @@ import { formatScheduleRange } from "@/lib/format";
 import { TENANT_STAFF_ROLE_META } from "@/lib/order-state-machine";
 import { canAccessGlobalAdmin } from "@/lib/permissions";
 import { NotificationBell } from "@/modules/notifications";
+import { useOptionalTutorial } from "@/modules/tutorials";
 import { useSessionTenant } from "./SessionTenantProvider";
 
 export interface TopbarProps {
@@ -37,6 +39,7 @@ export function Topbar({
     refreshUser,
     refreshTenant,
   } = useSessionTenant();
+  const tutorial = useOptionalTutorial();
 
   const [switchError, setSwitchError] = useState<string | null>(null);
   const [togglingOpen, setTogglingOpen] = useState(false);
@@ -153,6 +156,13 @@ export function Topbar({
           </div>
         ) : (
           <div className="flex items-center gap-2 min-w-0">
+            <Image
+              src="/images/nexofood-logo.png"
+              alt="Logo de NexoFood"
+              width={28}
+              height={28}
+              className="w-7 h-7 rounded-lg object-contain shrink-0"
+            />
             <span className="text-sm font-bold text-on-surface">
               NexoFood
             </span>
@@ -165,9 +175,23 @@ export function Topbar({
         )}
       </div>
 
-      {/* Right section: optional tenant switcher + storefront link + notifications */}
+      {/* Right section: optional tenant switcher + tutorial + storefront link + notifications */}
       <div className="flex items-center gap-2.5">
         {actions}
+
+        {tutorial?.availableTour && (
+          <button
+            id="topbar-tutorial-trigger"
+            type="button"
+            onClick={(e) => tutorial.openTour(undefined, e.currentTarget)}
+            aria-label="Abrir tutorial interactivo de esta vista"
+            title={tutorial.availableTour.title}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-outline-variant/80 bg-surface-card text-xs sm:text-sm font-bold text-on-surface hover:border-primary hover:text-primary hover:bg-mint-subtle/40 transition-colors shrink-0 cursor-pointer"
+          >
+            <Icon name="help" size={18} className="text-primary shrink-0" />
+            <span className="hidden sm:inline">Tutorial</span>
+          </button>
+        )}
 
         {user.staffMemberships.length > 1 && (
           <div className="flex items-center gap-2">
@@ -216,17 +240,15 @@ export function Topbar({
           </Link>
         )}
 
-        <Link
-          href={
-            activeTenant
-              ? `/store/${encodeURIComponent(activeTenant.slug)}`
-              : "/store"
-          }
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-outline-variant/80 bg-surface-card text-xs sm:text-sm font-bold text-on-surface hover:border-primary hover:text-primary hover:bg-mint-subtle/40 transition-colors shrink-0"
-        >
-          <Icon name="storefront" size={18} className="text-primary shrink-0" />
-          <span>Ir al Storefront</span>
-        </Link>
+        {activeTenant && (
+          <Link
+            href={`/store/${encodeURIComponent(activeTenant.slug)}`}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-outline-variant/80 bg-surface-card text-xs sm:text-sm font-bold text-on-surface hover:border-primary hover:text-primary hover:bg-mint-subtle/40 transition-colors shrink-0"
+          >
+            <Icon name="storefront" size={18} className="text-primary shrink-0" />
+            <span>Ir al Storefront</span>
+          </Link>
+        )}
 
         <NotificationBell
           centerHref="/notifications"

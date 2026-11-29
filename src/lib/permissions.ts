@@ -5,6 +5,17 @@ export function isSuperAdmin(systemRole?: UserSystemRole | null): boolean {
   return systemRole === "SUPERADMIN";
 }
 
+export function isTenantOwner(
+  staffRole?: TenantStaffRole | null,
+  tenantOwnerId?: string | null,
+  actorUserId?: string | null
+): boolean {
+  return (
+    staffRole === "OWNER" ||
+    Boolean(tenantOwnerId && actorUserId && tenantOwnerId === actorUserId)
+  );
+}
+
 export function isStaffMember(
   staffRole?: TenantStaffRole | null,
   systemRole?: UserSystemRole | null
@@ -31,23 +42,42 @@ export function getDefaultRoleHomePath(
   systemRole?: UserSystemRole | null
 ): string {
   if (isSuperAdmin(systemRole)) return "/dashboard";
+  if (staffRole === "OWNER") return "/dashboard";
+  if (staffRole === "ADMIN") return "/orders";
   if (staffRole === "COCINERO") return "/orders/kds";
   if (staffRole === "REPARTIDOR") return "/orders/deliveries";
   return "/dashboard";
 }
 
 /**
- * Acceso al panel ejecutivo principal (`/dashboard`).
- * Solo `SUPERADMIN`, `OWNER` y `ADMIN`.
+ * Acceso al panel ejecutivo principal (`/dashboard`, `/dashboard/metrics`, `/dashboard/expenses`).
+ * Solo `SUPERADMIN` y `OWNER` (excluye `ADMIN`, `COCINERO`, `REPARTIDOR`).
  */
 export function canViewDashboard(
   staffRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null
+  systemRole?: UserSystemRole | null,
+  tenantOwnerId?: string | null,
+  actorUserId?: string | null
 ): boolean {
   return (
     isSuperAdmin(systemRole) ||
-    staffRole === "OWNER" ||
-    staffRole === "ADMIN"
+    isTenantOwner(staffRole, tenantOwnerId, actorUserId)
+  );
+}
+
+/**
+ * Gestión de gastos y egresos del restaurante (`/tenants/{id}/expenses*`).
+ * Solo `SUPERADMIN` y `OWNER`.
+ */
+export function canManageExpenses(
+  staffRole?: TenantStaffRole | null,
+  systemRole?: UserSystemRole | null,
+  tenantOwnerId?: string | null,
+  actorUserId?: string | null
+): boolean {
+  return (
+    isSuperAdmin(systemRole) ||
+    isTenantOwner(staffRole, tenantOwnerId, actorUserId)
   );
 }
 

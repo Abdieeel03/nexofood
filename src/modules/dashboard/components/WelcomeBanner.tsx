@@ -19,7 +19,10 @@ function getBannerDescription(
   activeRole?: TenantStaffRole | null,
   systemRole?: UserSystemRole
 ): string {
-  if (systemRole === "SUPERADMIN" || activeRole === "OWNER" || activeRole === "ADMIN") {
+  if (systemRole === "SUPERADMIN" || activeRole === "OWNER") {
+    return "Supervisa la rentabilidad neta sin IGV, el flujo de cocina (KDS), entregas en ruta y la experiencia visual de tu storefront.";
+  }
+  if (activeRole === "ADMIN") {
     return "Supervisa pedidos recientes, cola de cocina (KDS), entregas en ruta y estado de cobros en tiempo real.";
   }
   if (activeRole === "COCINERO") {
@@ -71,7 +74,7 @@ export function WelcomeBanner({
           )}
         </div>
         <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-on-primary">
-          Panel operativo de {tenant.name}
+          Panel ejecutivo de {tenant.name}
         </h1>
         <p className="text-on-primary/90 text-sm max-w-2xl leading-relaxed">
           {description}

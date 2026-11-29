@@ -106,17 +106,19 @@ sequenceDiagram
 
 | Ruta | Roles Permitidos | Propósito y Endpoints Consumidos |
 | --- | --- | --- |
-| `/dashboard` | Miembro activo o `SUPERADMIN` | Resumen operativo del restaurante (`GET /tenants/me`), estado de suscripción (`GET /subscriptions/me`), órdenes recientes, entregas activas y accesos rápidos por rol. |
+| `/dashboard` | `OWNER` o `SUPERADMIN` *(otros roles redirigen a su ruta base)* | Panel ejecutivo exclusivo del propietario: resumen operativo (`GET /tenants/me`), estilo visual activo del storefront (`storefrontStyle`), suscripción (`GET /subscriptions/me`), KPIs financieros del mes (`GET .../dashboard/financial-summary`), comparativa rápida de 6 meses y órdenes recientes. |
+| `/dashboard/metrics` | `OWNER` o `SUPERADMIN` | Analítica financiera comparativa (`GET .../dashboard/financial-summary`, `GET .../dashboard/product-margins`): comparación mensual (con YoY), anual (últimos 4 años) y Periodo A vs Periodo B, cascada P&L (ventas netas sin IGV, COGS, gastos operativos, ganancia neta), desglose por categoría y rentabilidad/markup por producto. |
+| `/dashboard/expenses` | `OWNER` o `SUPERADMIN` | Gestión completa de gastos y egresos (`ExpenseController`: `GET/POST/PUT/DELETE /tenants/{tenantId}/expenses`) filtrable por fechas, `ExpenseType` y `ExpenseCategory`. |
 | `/dashboard/subscription` | `OWNER` / usuario titular | Plan actual (`GET /subscriptions/me`), planes públicos (`GET /plans`), historial de cobros (`GET /subscriptions/me/payments`), contratación/upgrade MP (`POST /subscriptions/checkout`) y cancelación (`PATCH /subscriptions/me/cancel`). |
 | `/dashboard/subscription/result` | Autenticado | Retorno del checkout recurrente de Mercado Pago; invoca `POST /subscriptions/me/sync` para confirmar estado `ACTIVE` sin esperar webhook. |
-| `/dashboard/settings` | `OWNER` (lectura a miembros) | Configuración del restaurante (`PUT /tenants/{id}`), ubicación WGS84 (`MapPicker`), `deliveryRadiusKm`, `defaultDeliveryFee`, y estado operativo (`PATCH /tenants/{id}/status`). *(La ruta heredada `/settings` redirige aquí en Wave 2).* |
+| `/dashboard/settings` | `OWNER` o `SUPERADMIN` | Configuración del restaurante (`PUT /tenants/{id}`), selector visual de storefront (`PATCH /tenants/{id}/style` con `MODERN`, `MINIMALIST`, `ENTERPRISE`, `CLASSIC`), ubicación WGS84 (`MapPicker`), `deliveryRadiusKm`, `defaultDeliveryFee`, horarios (`openingTime`/`closingTime`, `isOpen`) y estado operativo (`PATCH /tenants/{id}/status`). |
 | `/dashboard/settings/payments` | `OWNER`, `ADMIN` (conexión/desconexión `OWNER` / `SUPERADMIN`) | Estado de vinculación OAuth Mercado Pago (`GET .../mercadopago/status`), generación de URL OAuth (`GET .../mercadopago/connect`), desconexión (`DELETE .../mercadopago`), lectura de query `?mp=connected` / `?mp=error&reason=...` y tabla de auditoría (`GET .../payments`). |
-| `/orders` | Miembro activo o `SUPERADMIN` | Listado paginado y filtros de órdenes (`GET /tenants/{tenantId}/orders`), detalle (`GET .../orders/{id}`), pago (`GET .../orders/{orderId}/payment`), transiciones `OrderStateMachine` (`PATCH .../status`) y asignación de repartidor (`PATCH .../assign`). |
+| `/orders` | `OWNER`, `ADMIN`, `SUPERADMIN` | Listado paginado y filtros de órdenes (`GET /tenants/{tenantId}/orders`), detalle (`GET .../orders/{id}`), pago (`GET .../orders/{orderId}/payment`), transiciones `OrderStateMachine` (`PATCH .../status`), asignación de repartidor (`PATCH .../assign`) y liberación manual de stock retenido en órdenes `PENDIENTE` sin pago `APPROVED` (`POST .../orders/{id}/release`). |
 | `/orders/kds` | `OWNER`, `ADMIN`, `COCINERO`, `SUPERADMIN` | Cola FIFO de cocina (`GET /tenants/{tenantId}/orders/kds`) para órdenes en `EN_PREPARACION` y avance a `LISTO_PARA_ENTREGA`. |
 | `/orders/deliveries` | `OWNER`, `ADMIN`, `REPARTIDOR`, `SUPERADMIN` | Cola de entregas asignadas (`GET /tenants/{tenantId}/orders/my-deliveries`), transición `EN_CAMINO` / `ENTREGADO` y envío de telemetría GPS (`PUT .../tracking/location`). |
 | `/tracking` | `OWNER`, `ADMIN`, `SUPERADMIN` (detalle a miembros) | Mapa Leaflet en tiempo real con entregas activas (`GET /tenants/{tenantId}/tracking/active`) e inspección individual con polilínea histórica (`GET .../orders/{orderId}/tracking?includeHistory=true`). |
-| `/catalog` | Lectura miembros; mutación `OWNER`, `ADMIN`, `SUPERADMIN` | Gestión unificada de impuestos (`taxes`), categorías con `sortOrder` (`categories`), productos/stock/disponibilidad (`products`) y reglas de precio/promoción (`products/{id}/prices`), respetando límite `maxProducts`. |
-| `/employees` | `OWNER`, `ADMIN`, `SUPERADMIN` | Administración de staff (`GET/POST/PATCH role/DELETE` en `/tenants/{tenantId}/members`) respetando jerarquía de roles. |
+| `/catalog` | Lectura miembros; mutación `OWNER`, `ADMIN`, `SUPERADMIN` | Gestión unificada de impuestos (`taxes`), categorías con `sortOrder` (`categories`), productos con costo unitario (`cost` solo backoffice), stock y disponibilidad (`products`) y reglas de precio/promoción (`products/{id}/prices`), respetando límite `maxProducts`. |
+| `/employees` | `OWNER`, `ADMIN`, `SUPERADMIN` | Administración de staff (`GET/POST/PATCH role/DELETE` en `/tenants/{tenantId}/members`) respetando jerarquía de roles e invitaciones. |
 | `/customers` | `OWNER`, `ADMIN`, `SUPERADMIN` | CRM de clientes del restaurante (`/admin/tenants/{tenantId}/customers`), ajuste de puntos de lealtad, notas internas privadas y bloqueo/desbloqueo. |
 
 ### 3.3. Consola Global de Plataforma (`SUPERADMIN`)
@@ -131,7 +133,7 @@ sequenceDiagram
 | Ruta | Acceso | Propósito y Endpoints Consumidos |
 | --- | --- | --- |
 | `/store` | Pública | Portal de acceso directo por `slug` de restaurante (no existe marketplace público ni directorio global en la API v1). |
-| `/store/[slug]` | Pública + auth contextual | Cabecera del restaurante (`GET /tenants/slug/{slug}`), menú completo (`GET /store/{slug}/menu`), búsqueda/filtro (`categories`, `products`, `products/{id}`), auth contextual (`/store/{slug}/auth/login|register`), estimación PostGIS de delivery (`GET /store/{slug}/delivery-estimate`), carrito persistente (`/store/{slug}/cart*`) y checkout Mercado Pago (`POST /store/{slug}/orders/checkout`). |
+| `/store/[slug]` | Pública + auth contextual | Marca blanca 100% del restaurante (logo/monograma y nombre del local, sin referencias a NexoFood ni enlaces SaaS). Cabecera del restaurante (`GET /tenants/slug/{slug}`), menú completo (`GET /store/{slug}/menu`), renderizado dinámico según `StorefrontStyle` (`MODERN`, `MINIMALIST`, `ENTERPRISE`, `CLASSIC`, con soporte de vista previa `?previewStyle=`), búsqueda/filtro, auth contextual (`/store/{slug}/auth/login|register`), estimación PostGIS de delivery (`GET /store/{slug}/delivery-estimate`), carrito persistente (`/store/{slug}/cart*`) y checkout Mercado Pago (`POST /store/{slug}/orders/checkout`). |
 | `/store/[slug]/checkout/result` | Comensal autenticado | Retorno desde Mercado Pago Checkout Pro; realiza *polling* cada 2–3 s sobre `GET /store/{slug}/payments/{paymentId}` hasta confirmar estado final (`APPROVED`, `REJECTED`, etc.) y redirigir/mostrar la orden creada. |
 | `/store/[slug]/orders` | Comensal autenticado | Historial paginado de pedidos del cliente en la tienda (`GET /store/{slug}/orders`), detalle (`GET .../orders/{id}`) y cancelación + reembolso solo en `PENDIENTE` (`POST .../orders/{id}/cancel`). |
 | `/store/[slug]/orders/[orderId]/tracking` | Comensal dueño de la orden | Mapa Leaflet en vivo (`GET /store/{slug}/orders/{orderId}/tracking`) con *polling* según `pollIntervalSeconds` (`15s`), ETA dinámico e indicador `stale`. Respeta privacidad: oculta coordenadas del repartidor si no está en `EN_CAMINO`. |
@@ -139,9 +141,9 @@ sequenceDiagram
 
 ---
 
-## 4. Matriz Completa de Endpoints (8 Módulos · 100 Endpoints de Frontend)
+## 4. Matriz Completa de Endpoints (10 Módulos · 118 Endpoints de Frontend)
 
-> **Total documentado en backend:** 102 endpoints, de los cuales **100 son consumibles directa o indirectamente por el frontend** y **2 son excluidos explícitamente** por ser webhooks servidor-a-servidor de Mercado Pago.  
+> **Total documentado en backend:** 120 endpoints en 10 bounded contexts, de los cuales **118 son consumibles directa o indirectamente por el frontend** y **2 son excluidos explícitamente** por ser webhooks servidor-a-servidor de Mercado Pago.  
 > Base URL: `${NEXT_PUBLIC_API_URL}` / `${API_INTERNAL_URL}` (`http://localhost:8080/api/v1`, proxied en cliente vía `/api/bff/...`).
 
 ### 4.1. Módulo 1: Identity (14 endpoints)
@@ -180,7 +182,7 @@ sequenceDiagram
 | 25 | `POST` | `/subscriptions/me/sync` | Autenticado | `200` `ApiResponse<SubscriptionResponse>` |
 | 26 | `PATCH` | `/subscriptions/me/cancel` | Titular con `TRIAL` o `ACTIVE` | `200` `ApiResponse<SubscriptionResponse>` |
 
-### 4.3. Módulo 3: Tenant / Store (17 endpoints)
+### 4.3. Módulo 3: Tenant / Store (18 endpoints)
 
 | # | Método | Ruta (`/api/v1/...`) | Acceso / Rol | Éxito & Envelope |
 | --- | --- | --- | --- | --- |
@@ -189,18 +191,19 @@ sequenceDiagram
 | 29 | `GET` | `/tenants/slug/{slug}` | Público | `200` `ApiResponse<TenantResponse>` |
 | 30 | `POST` | `/tenants` | Autenticado con `TRIAL`/`ACTIVE` sin tienda | `201` `ApiResponse<TenantResponse>` |
 | 31 | `PUT` | `/tenants/{id}` | `OWNER` o `SUPERADMIN` | `200` `ApiResponse<TenantResponse>` |
-| 32 | `PATCH` | `/tenants/{id}/status` | `OWNER` o `SUPERADMIN` | `200` `ApiResponse<Void>` |
-| 33 | `GET` | `/tenants/{tenantId}/members` | `OWNER`, `ADMIN`, `SUPERADMIN` | `200` `ApiResponse<List<TenantMemberResponse>>` |
-| 34 | `POST` | `/tenants/{tenantId}/members` | `OWNER`, `ADMIN` *(solo `COCINERO`/`REPARTIDOR`)*, `SUPERADMIN` | `201` `ApiResponse<TenantMemberResponse>` |
-| 35 | `PATCH` | `/tenants/{tenantId}/members/{memberId}/role` | `OWNER`, `ADMIN` *(sin `ADMIN`/`OWNER`)*, `SUPERADMIN` | `200` `ApiResponse<TenantMemberResponse>` |
-| 36 | `DELETE` | `/tenants/{tenantId}/members/{memberId}` | `OWNER`, `ADMIN` *(solo `COCINERO`/`REPARTIDOR`)*, `SUPERADMIN` | `200` `ApiResponse<Void>` |
-| 37 | `GET` | `/admin/tenants/{tenantId}/customers` | `OWNER`, `ADMIN`, `SUPERADMIN` | `200` `ApiResponse<Page<TenantCustomerResponse>>` *(excepción `number`)* |
-| 38 | `GET` | `/admin/tenants/{tenantId}/customers/{customerId}` | `OWNER`, `ADMIN`, `SUPERADMIN` | `200` `ApiResponse<TenantCustomerResponse>` |
-| 39 | `PATCH` | `/admin/tenants/{tenantId}/customers/{customerId}/block` | `OWNER`, `ADMIN`, `SUPERADMIN` | `200` `ApiResponse<TenantCustomerResponse>` |
-| 40 | `PATCH` | `/admin/tenants/{tenantId}/customers/{customerId}/notes` | `OWNER`, `ADMIN`, `SUPERADMIN` | `200` `ApiResponse<TenantCustomerResponse>` |
-| 41 | `PATCH` | `/admin/tenants/{tenantId}/customers/{customerId}/points` | `OWNER`, `ADMIN`, `SUPERADMIN` | `200` `ApiResponse<TenantCustomerResponse>` |
-| 42 | `POST` | `/store/{tenantSlug}/auth/register` | Público *(rate-limited)* | `201` `ApiResponse<StoreAuthResponse>` |
-| 43 | `POST` | `/store/{tenantSlug}/auth/login` | Público *(rate-limited)* | `200` `ApiResponse<StoreAuthResponse>` |
+| 32 | `PATCH` | `/tenants/{id}/style` | `OWNER` o `SUPERADMIN` | `200` `ApiResponse<TenantResponse>` *(`StorefrontStyle`: `MODERN`, `MINIMALIST`, `ENTERPRISE`, `CLASSIC`)* |
+| 33 | `PATCH` | `/tenants/{id}/status` | `OWNER` o `SUPERADMIN` | `200` `ApiResponse<Void>` |
+| 34 | `GET` | `/tenants/{tenantId}/members` | `OWNER`, `ADMIN`, `SUPERADMIN` | `200` `ApiResponse<List<TenantMemberResponse>>` |
+| 35 | `POST` | `/tenants/{tenantId}/members` | `OWNER`, `ADMIN` *(solo `COCINERO`/`REPARTIDOR`)*, `SUPERADMIN` | `201` `ApiResponse<TenantMemberResponse>` |
+| 36 | `PATCH` | `/tenants/{tenantId}/members/{memberId}/role` | `OWNER`, `ADMIN` *(sin `ADMIN`/`OWNER`)*, `SUPERADMIN` | `200` `ApiResponse<TenantMemberResponse>` |
+| 37 | `DELETE` | `/tenants/{tenantId}/members/{memberId}` | `OWNER`, `ADMIN` *(solo `COCINERO`/`REPARTIDOR`)*, `SUPERADMIN` | `200` `ApiResponse<Void>` |
+| 38 | `GET` | `/admin/tenants/{tenantId}/customers` | `OWNER`, `ADMIN`, `SUPERADMIN` | `200` `ApiResponse<Page<TenantCustomerResponse>>` *(excepción `number`)* |
+| 39 | `GET` | `/admin/tenants/{tenantId}/customers/{customerId}` | `OWNER`, `ADMIN`, `SUPERADMIN` | `200` `ApiResponse<TenantCustomerResponse>` |
+| 40 | `PATCH` | `/admin/tenants/{tenantId}/customers/{customerId}/block` | `OWNER`, `ADMIN`, `SUPERADMIN` | `200` `ApiResponse<TenantCustomerResponse>` |
+| 41 | `PATCH` | `/admin/tenants/{tenantId}/customers/{customerId}/notes` | `OWNER`, `ADMIN`, `SUPERADMIN` | `200` `ApiResponse<TenantCustomerResponse>` |
+| 42 | `PATCH` | `/admin/tenants/{tenantId}/customers/{customerId}/points` | `OWNER`, `ADMIN`, `SUPERADMIN` | `200` `ApiResponse<TenantCustomerResponse>` |
+| 43 | `POST` | `/store/{tenantSlug}/auth/register` | Público *(rate-limited)* | `201` `ApiResponse<StoreAuthResponse>` |
+| 44 | `POST` | `/store/{tenantSlug}/auth/login` | Público *(rate-limited)* | `200` `ApiResponse<StoreAuthResponse>` |
 
 ### 4.4. Módulo 4: Catalog (29 endpoints)
 
@@ -247,20 +250,21 @@ sequenceDiagram
 | 77 | `DELETE` | `/store/{slug}/cart/items/{itemId}` | Propietario del carrito | `200` `ApiResponse<CartResponse>` |
 | 78 | `DELETE` | `/store/{slug}/cart` | Propietario del carrito | `200` `ApiResponse<CartResponse>` |
 
-### 4.6. Módulo 6: Order (10 endpoints)
+### 4.6. Módulo 6: Order (11 endpoints)
 
 | # | Método | Ruta (`/api/v1/...`) | Acceso / Rol | Éxito & Envelope |
 | --- | --- | --- | --- | --- |
-| 79 | `GET` | `/store/{slug}/orders` | Cliente autenticado | `200` `ApiResponse<PageResponse<OrderResponse>>` |
-| 80 | `GET` | `/store/{slug}/orders/{id}` | Cliente dueño de la orden | `200` `ApiResponse<OrderResponse>` |
-| 81 | `POST` | `/store/{slug}/orders/checkout` | Cliente no bloqueado con carrito no vacío | `201` `ApiResponse<CheckoutPaymentResponse>` |
-| 82 | `POST` | `/store/{slug}/orders/{id}/cancel` | Cliente dueño *(solo `PENDIENTE`)* | `200` `ApiResponse<OrderResponse>` |
-| 83 | `GET` | `/tenants/{tenantId}/orders` | Miembro activo o `SUPERADMIN` | `200` `ApiResponse<PageResponse<OrderResponse>>` |
-| 84 | `GET` | `/tenants/{tenantId}/orders/kds` | `OWNER`, `ADMIN`, `COCINERO`, `SUPERADMIN` | `200` `ApiResponse<List<OrderResponse>>` |
-| 85 | `GET` | `/tenants/{tenantId}/orders/my-deliveries` | `OWNER`, `ADMIN`, `REPARTIDOR`, `SUPERADMIN` | `200` `ApiResponse<List<OrderResponse>>` |
-| 86 | `GET` | `/tenants/{tenantId}/orders/{id}` | Miembro activo o `SUPERADMIN` | `200` `ApiResponse<OrderResponse>` |
-| 87 | `PATCH` | `/tenants/{tenantId}/orders/{id}/status` | Miembro autorizado (`OrderStateMachine`) o `SUPERADMIN` | `200` `ApiResponse<OrderResponse>` |
-| 88 | `PATCH` | `/tenants/{tenantId}/orders/{id}/assign` | `OWNER`, `ADMIN`, `SUPERADMIN` | `200` `ApiResponse<OrderResponse>` |
+| 80 | `GET` | `/store/{slug}/orders` | Cliente autenticado | `200` `ApiResponse<PageResponse<OrderResponse>>` |
+| 81 | `GET` | `/store/{slug}/orders/{id}` | Cliente dueño de la orden | `200` `ApiResponse<OrderResponse>` |
+| 82 | `POST` | `/store/{slug}/orders/checkout` | Cliente no bloqueado con carrito no vacío | `201` `ApiResponse<CheckoutPaymentResponse>` |
+| 83 | `POST` | `/store/{slug}/orders/{id}/cancel` | Cliente dueño *(solo `PENDIENTE`)* | `200` `ApiResponse<OrderResponse>` |
+| 84 | `GET` | `/tenants/{tenantId}/orders` | Miembro activo o `SUPERADMIN` | `200` `ApiResponse<PageResponse<OrderResponse>>` |
+| 85 | `GET` | `/tenants/{tenantId}/orders/kds` | `OWNER`, `ADMIN`, `COCINERO`, `SUPERADMIN` | `200` `ApiResponse<List<OrderResponse>>` |
+| 86 | `GET` | `/tenants/{tenantId}/orders/my-deliveries` | `OWNER`, `ADMIN`, `REPARTIDOR`, `SUPERADMIN` | `200` `ApiResponse<List<OrderResponse>>` |
+| 87 | `GET` | `/tenants/{tenantId}/orders/{id}` | Miembro activo o `SUPERADMIN` | `200` `ApiResponse<OrderResponse>` |
+| 88 | `PATCH` | `/tenants/{tenantId}/orders/{id}/status` | Miembro autorizado (`OrderStateMachine`) o `SUPERADMIN` | `200` `ApiResponse<OrderResponse>` |
+| 89 | `PATCH` | `/tenants/{tenantId}/orders/{id}/assign` | `OWNER`, `ADMIN`, `SUPERADMIN` | `200` `ApiResponse<OrderResponse>` |
+| 90 | `POST` | `/tenants/{tenantId}/orders/{id}/release` | `OWNER`, `ADMIN`, `SUPERADMIN` *(solo `PENDIENTE` sin pago `APPROVED`)* | `200` `ApiResponse<OrderResponse>` |
 
 ### 4.7. Módulo 7: Payment (7 endpoints de frontend · 2 webhooks excluidos)
 
@@ -303,6 +307,19 @@ Los siguientes endpoints existen únicamente para la comunicación **Mercado Pag
 | 108 | `GET` | `/invitations` | Autenticado | `200` `ApiResponse<List<TenantMemberResponse>>` |
 | 109 | `POST` | `/invitations/{invitationId}/respond` | Usuario invitado | `200` `ApiResponse<TenantMemberResponse>` |
 
+### 4.10. Módulo 10: Analytics / Dashboard (7 endpoints)
+
+| # | Método | Ruta (`/api/v1/...`) | Acceso / Rol | Éxito & Envelope |
+| --- | --- | --- | --- | --- |
+| 110 | `GET` | `/tenants/{tenantId}/expenses` | `OWNER`, `SUPERADMIN` *(API admite `ADMIN`, restringido a `OWNER` en frontend)* | `200` `ApiResponse<PageResponse<TenantExpenseResponse>>` |
+| 111 | `GET` | `/tenants/{tenantId}/expenses/{expenseId}` | `OWNER`, `SUPERADMIN` | `200` `ApiResponse<TenantExpenseResponse>` |
+| 112 | `POST` | `/tenants/{tenantId}/expenses` | `OWNER`, `SUPERADMIN` | `201` `ApiResponse<TenantExpenseResponse>` |
+| 113 | `PUT` | `/tenants/{tenantId}/expenses/{expenseId}` | `OWNER`, `SUPERADMIN` | `200` `ApiResponse<TenantExpenseResponse>` |
+| 114 | `DELETE` | `/tenants/{tenantId}/expenses/{expenseId}` | `OWNER`, `SUPERADMIN` | `200` `ApiResponse<Void>` |
+| 115 | `GET` | `/tenants/{tenantId}/dashboard/financial-summary` | `OWNER`, `SUPERADMIN` | `200` `ApiResponse<FinancialSummaryResponse>` |
+| 116 | `GET` | `/tenants/{tenantId}/dashboard/product-margins` | `OWNER`, `SUPERADMIN` | `200` `ApiResponse<List<ProductMarginResponse>>` |
+
+> **Nota de visibilidad financiera en Frontend:** Aunque la API permite `OWNER`/`ADMIN`/`SUPERADMIN` en `/dashboard/*` y `/expenses`, el frontend aplica la regla de negocio **OWNER-only** en `src/lib/permissions.ts` (`canViewDashboard`, `canManageExpenses`), `Sidebar.tsx` y las vistas `/dashboard`, `/dashboard/metrics` y `/dashboard/expenses`. `ADMIN` aterriza por defecto en `/orders`.
 > **Nota sobre elementos preparados internamente en backend (sin endpoint público en v1):** `OrderCreateRequest` / `OrderItemRequest`, `TenantCustomerUpdateRequest` (las mutaciones van separadas en `/block`, `/notes`, `/points`), y búsqueda/listado público global de restaurantes (acceso exclusivo por `slug`).
 
 ---
@@ -355,15 +372,16 @@ Los siguientes endpoints existen únicamente para la comunicación **Mercado Pag
 | Capacidad / Módulo | `SUPERADMIN` | `OWNER` | `ADMIN` | `COCINERO` | `REPARTIDOR` | Comensal (`USER`) |
 | --- | :---: | :---: | :---: | :---: | :---: | :---: |
 | Gestión global de usuarios y planes (`/admin/*`) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Panel financiero, métricas y gastos (`/dashboard`, `/dashboard/metrics`, `/dashboard/expenses`) | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Suscripción SaaS propia (`/dashboard/subscription*`) | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
-| Editar config restaurante y status (`/tenants/{id}*`) | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Editar config restaurante, `StorefrontStyle` y status (`/tenants/{id}*`) | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Conectar / desconectar Mercado Pago OAuth | ✅ | ✅ | Solo ver estado | ❌ | ❌ | ❌ |
 | Gestión de `ADMIN` en staff (`/members`) | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ |
 | Gestión de `COCINERO` / `REPARTIDOR` (`/members`) | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ |
 | Modificar o desvincular al `OWNER` | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Catálogo (`taxes`, `categories`, `products`, `prices`) | ✅ | ✅ | ✅ | Lectura | Lectura | Menú público |
+| Catálogo (`taxes`, `categories`, `products` + `cost`, `prices`) | ✅ | ✅ | ✅ | Lectura | Lectura | Menú público *(sin `cost`)* |
 | Clientes CRM (`/admin/tenants/{id}/customers*`) | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ |
-| Órdenes: cancelar y asignar repartidor | ✅ | ✅ | ✅ | ❌ | ❌ | Solo cancelar en `PENDIENTE` |
+| Órdenes: cancelar, asignar repartidor y liberar stock retenido (`POST .../release`) | ✅ | ✅ | ✅ | ❌ | ❌ | Solo cancelar en `PENDIENTE` |
 | Órdenes: pasar a `EN_PREPARACION` / `LISTO_PARA_ENTREGA` | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ |
 | Órdenes: pasar a `EN_CAMINO` / `ENTREGADO` | ✅ | ✅ | ✅ | ❌ | ✅ *(si asignado)* | ❌ |
 | Mapa `/tracking/active` y `routeHistory` | ✅ | ✅ | ✅ | Solo detalle orden | Solo detalle orden | Solo orden propia en `EN_CAMINO` (sin historial) |
@@ -395,6 +413,8 @@ Los siguientes endpoints existen únicamente para la comunicación **Mercado Pag
 - **`responsive-table` (Tablas accesibles):** `DataTable.tsx` usa `<table>` semántico dentro de `<div tabIndex={0} role="region" aria-labelledby={...} className="table-wrapper">` con `<caption>`, `<thead>`, `<tbody>`, encabezados sticky (`thead` y `tbody th`) y transformación a tarjetas apiladas mediante `@container (width < 600px)` inyectando `attr(data-label) ": "` en `::before`.
 - **`customize-scrollbar-color-and-thickness`:** Uso de propiedades estándar `scrollbar-color` y `scrollbar-width: thin` con contraste ≥3:1, aislando los selectores heredados `::-webkit-scrollbar*` dentro de `@supports not (scrollbar-color: auto)`.
 - **Formularios y Movimiento:** `input, select, textarea { font-size: max(1rem, 1em); }` (evita auto-zoom en móviles), `accent-color: var(--color-primary);`, y respeto estricto de `@media (prefers-reduced-motion: reduce)`.
+- **Tutoriales Interactivos Contextuales (`src/modules/tutorials/*`):** Tours guiados no intrusivos con `popover="manual"`, `role="dialog"` y persistencia en `localStorage` por usuario/tenant/vista (`owner-welcome` con `StoreStyleSelector` embebido, `catalog-tour` sincronizado en secuencia `1° Impuestos/IGV -> 2° Categorías -> 3° Productos`, `settings-tour`, `metrics-tour`, `admin-welcome`, `cook-kds-tour`, `driver-deliveries-tour`) más botón `? Tutorial` en `Topbar.tsx`.
+- **Storefront Marca Blanca y Temas (`src/modules/store/*`):** Aislamiento total de marca por restaurante (cero referencias a NexoFood o enlaces SaaS en Header/Footer) con 4 diseños seleccionables vía `StorefrontStyle` (`MODERN`, `MINIMALIST`, `ENTERPRISE`, `CLASSIC`) y vista previa en vivo mediante `?previewStyle=`.
 
 ---
 

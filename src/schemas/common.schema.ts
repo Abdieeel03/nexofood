@@ -93,6 +93,35 @@ export type NotificationActionStatus = z.infer<
 export const invitationActionTypeEnum = z.enum(["ACCEPT", "REJECT"]);
 export type InvitationActionType = z.infer<typeof invitationActionTypeEnum>;
 
+export const storefrontStyleEnum = z.enum([
+  "MODERN",
+  "MINIMALIST",
+  "ENTERPRISE",
+  "CLASSIC",
+]);
+export type StorefrontStyle = z.infer<typeof storefrontStyleEnum>;
+
+export const expenseTypeEnum = z.enum([
+  "OPERATING",
+  "NON_OPERATING",
+  "INCOME_TAX",
+]);
+export type ExpenseType = z.infer<typeof expenseTypeEnum>;
+
+export const expenseCategoryEnum = z.enum([
+  "RENT",
+  "PAYROLL",
+  "UTILITIES",
+  "MARKETING",
+  "PACKAGING",
+  "PLATFORM_FEES",
+  "MAINTENANCE",
+  "INCOME_TAX",
+  "FINANCIAL",
+  "OTHER",
+]);
+export type ExpenseCategory = z.infer<typeof expenseCategoryEnum>;
+
 export const LOCAL_TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 
 export const localTimeSchema = z

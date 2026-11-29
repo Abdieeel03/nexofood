@@ -15,7 +15,6 @@ import {
   canManageMembers,
   canManageSettings,
   canViewCatalog,
-  canViewDashboard,
   canViewDeliveries,
   canViewKds,
   canViewLiveTracking,
@@ -333,6 +332,13 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
     }
   };
 
+  const isOwner = Boolean(
+    activeTenant &&
+      (activeRole === "OWNER" ||
+        activeTenant.ownerId === user.id ||
+        systemRole === "SUPERADMIN")
+  );
+
   const canAccessStoreSettings = Boolean(
     activeTenant &&
       (canManageSettings(activeRole, systemRole) ||
@@ -341,13 +347,25 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
 
   const tenantNavItems: NavItem[] = [];
   if (activeTenant) {
-    if (canViewDashboard(activeRole, systemRole)) {
-      tenantNavItems.push({
-        label: "Inicio",
-        href: "/dashboard",
-        icon: "dashboard",
-        exact: true,
-      });
+    if (isOwner) {
+      tenantNavItems.push(
+        {
+          label: "Dashboard",
+          href: "/dashboard",
+          icon: "dashboard",
+          exact: true,
+        },
+        {
+          label: "Métricas",
+          href: "/dashboard/metrics",
+          icon: "monitoring",
+        },
+        {
+          label: "Gastos",
+          href: "/dashboard/expenses",
+          icon: "account_balance_wallet",
+        }
+      );
     }
 
     if (canViewOrders(activeRole, systemRole)) {
@@ -407,7 +425,7 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
       });
     }
 
-    if (activeRole === "OWNER" || systemRole === "SUPERADMIN") {
+    if (isOwner) {
       tenantNavItems.push({
         label: "Suscripción",
         href: "/dashboard/subscription",
@@ -510,9 +528,13 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
                 className="w-10 h-10 rounded-xl object-cover border border-outline-variant/60 bg-surface-container-low shrink-0"
               />
             ) : (
-              <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center text-on-primary shadow-level-1 shrink-0">
-                <Icon name="restaurant" size={22} />
-              </div>
+              <Image
+                src="/images/nexofood-logo.png"
+                alt="Logo de NexoFood"
+                width={40}
+                height={40}
+                className="w-10 h-10 rounded-xl object-contain shadow-level-1 shrink-0"
+              />
             )}
             <div className="min-w-0">
               <span className="text-base font-extrabold tracking-tight text-on-surface block leading-tight truncate">

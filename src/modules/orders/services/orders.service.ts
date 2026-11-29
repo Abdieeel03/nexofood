@@ -136,6 +136,23 @@ export async function assignOrderDriver(
 }
 
 /**
+ * Libera manualmente una orden en `PENDIENTE` sin pago `APPROVED` (`POST /tenants/{tenantId}/orders/{id}/release`),
+ * pasándola a `CANCELADO` y restaurando de inmediato el stock retenido.
+ */
+export async function releasePendingOrder(
+  tenantId: string,
+  orderId: string
+): Promise<OrderResponse> {
+  return apiClient.post<OrderResponse>(
+    `/tenants/${tenantId}/orders/${orderId}/release`,
+    undefined,
+    {
+      schema: orderResponseSchema,
+    }
+  );
+}
+
+/**
  * Lista de repartidores activos del restaurante (`GET /tenants/{tenantId}/members`).
  */
 export async function fetchActiveDrivers(

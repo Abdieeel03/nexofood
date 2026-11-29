@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { getApiErrorMessage } from "@/lib/api-client";
 import { formatScheduleRange } from "@/lib/format";
 import type { CartItemResponse } from "@/schemas/cart.schema";
@@ -19,6 +20,7 @@ import {
 } from "../../mutations/use-cart-mutations";
 import { useStoreMeQuery } from "../../queries/use-store-auth-query";
 import { useStoreCartQuery } from "../../queries/use-store-cart-query";
+import { storeKeys } from "../../queries/keys";
 import {
   useStorefrontCategoriesQuery,
   useStorefrontMenuQuery,
@@ -50,12 +52,17 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   const openAuthDialog = useStoreUi((s) => s.openAuthDialog);
   const openProductDialog = useStoreUi((s) => s.openProductDialog);
 
+  const queryClient = useQueryClient();
   const { activeStyle, setMenuStyleForSlug } = useStoreTheme();
 
-  const { data: tenant = initialTenant } = useTenantBySlugQuery(
-    slug,
-    initialTenant
-  );
+  const { data: tenantData } = useTenantBySlugQuery(slug);
+  const tenant = tenantData ?? initialTenant;
+
+  useEffect(() => {
+    if (!queryClient.getQueryData(storeKeys.tenantBySlug(slug))) {
+      queryClient.setQueryData(storeKeys.tenantBySlug(slug), initialTenant);
+    }
+  }, [queryClient, slug, initialTenant]);
   const { data: menu = initialMenu } = useStorefrontMenuQuery(
     slug,
     initialMenu,

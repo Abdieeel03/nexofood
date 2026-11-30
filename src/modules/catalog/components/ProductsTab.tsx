@@ -2,6 +2,7 @@
 
 import React, { useId, useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import {
   Alert,
   Badge,
@@ -25,7 +26,6 @@ import {
 import { CatalogConfirmDialog, inputClassName } from "./CatalogField";
 import { ProductFormDialog } from "./ProductFormDialog";
 import { ProductPricesDialog } from "./ProductPricesDialog";
-import { ProductStockDialog } from "./ProductStockDialog";
 
 interface ProductsTabProps {
   tenantId: string;
@@ -47,7 +47,6 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
-  const [stockTarget, setStockTarget] = useState<ProductResponse | null>(null);
   const [pricesTarget, setPricesTarget] = useState<ProductResponse | null>(
     null
   );
@@ -273,15 +272,14 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({
             </span>
           )}
           {canEdit && (
-            <button
-              type="button"
-              onClick={() => setStockTarget(product)}
-              aria-label={`Ajustar stock de ${product.name}`}
-              title="Ajustar stock"
-              className="inline-flex items-center justify-center h-7 w-7 rounded-lg border border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-primary hover:text-primary transition-colors cursor-pointer"
+            <Link
+              href={`/inventory?productId=${product.id}`}
+              aria-label={`Registrar ingreso de stock de ${product.name} en Inventario`}
+              title="Registrar ingreso de stock en Inventario"
+              className="inline-flex items-center justify-center h-7 w-7 rounded-lg border border-outline-variant bg-surface-container-low text-on-surface-variant hover:border-primary hover:bg-mint-subtle/60 hover:text-primary transition-colors"
             >
               <Icon name="inventory_2" size={15} />
-            </button>
+            </Link>
           )}
         </div>
       ),
@@ -576,7 +574,7 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({
         emptyDescription={
           hasActiveFilters
             ? "Ningún producto coincide con los filtros actuales. Prueba limpiando los filtros."
-            : "Agrega tu primer producto para empezar a construir el menú del storefront."
+            : "Agrega tu primer producto para empezar a construir tu carta digital."
         }
       />
 
@@ -603,12 +601,6 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({
               setFormOpen(false);
               setEditingProductId(null);
             }}
-          />
-
-          <ProductStockDialog
-            tenantId={tenantId}
-            product={stockTarget}
-            onClose={() => setStockTarget(null)}
           />
 
           <CatalogConfirmDialog

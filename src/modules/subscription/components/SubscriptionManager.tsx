@@ -36,6 +36,20 @@ import {
 import { useSubscriptionPaymentConfig } from "../hooks/useSubscriptionPaymentConfig";
 import { SubscriptionCardFormModal } from "./SubscriptionCardFormModal";
 
+const MP_PREAPPROVAL_STATUS_LABELS: Record<string, string> = {
+  authorized: "Autorizada",
+  pending: "Pendiente",
+  paused: "Pausada",
+  cancelled: "Cancelada",
+  canceled: "Cancelada",
+  trial: "Periodo de prueba",
+};
+
+function formatMpPreapprovalStatus(status: string): string {
+  const normalized = status.trim().toLowerCase();
+  return MP_PREAPPROVAL_STATUS_LABELS[normalized] ?? "En revisión";
+}
+
 export function SubscriptionManager() {
   const queryClient = useQueryClient();
   const { user, activeRole, systemRole, refreshTenant } = useSessionTenant();
@@ -51,8 +65,7 @@ export function SubscriptionManager() {
     null
   );
 
-  const canManageSubscription =
-    !activeRole || activeRole === "OWNER" || systemRole === "SUPERADMIN";
+  const canManageSubscription = !activeRole || activeRole === "OWNER";
 
   const paymentConfig = useSubscriptionPaymentConfig(canManageSubscription);
 
@@ -249,8 +262,8 @@ export function SubscriptionManager() {
     return (
       <div className="max-w-2xl space-y-4">
         <Alert variant="warning" title="Acceso restringido">
-          Únicamente el propietario (OWNER) del restaurante puede gestionar la
-          suscripción SaaS.
+          Únicamente el propietario del restaurante puede gestionar la
+          suscripción.
         </Alert>
         <Link
           href={fallbackHref}
@@ -321,7 +334,7 @@ export function SubscriptionManager() {
     },
     {
       key: "mpRef",
-      header: "Referencia MP",
+      header: "Referencia de pago",
       render: (row) => (
         <span className="font-mono text-xs text-on-surface-variant">
           {row.mpPaymentId ?? row.mpAuthorizedPaymentId ?? "—"}
@@ -335,7 +348,7 @@ export function SubscriptionManager() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-on-surface tracking-tight">
-            Suscripción SaaS
+            Suscripción
           </h1>
           <p className="text-sm text-on-surface-variant mt-1">
             Administra tu plan actual, cobros recurrentes con Mercado Pago y
@@ -401,7 +414,7 @@ export function SubscriptionManager() {
                 </Badge>
                 {sub.mpPreapprovalStatus && (
                   <Badge variant="neutral" size="sm">
-                    MP: {sub.mpPreapprovalStatus}
+                    {formatMpPreapprovalStatus(sub.mpPreapprovalStatus)}
                   </Badge>
                 )}
               </div>
@@ -462,10 +475,10 @@ export function SubscriptionManager() {
             </div>
             <div>
               <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                ID Preapproval MP
+                Referencia de suscripción
               </p>
               <p className="mt-1 font-mono text-xs text-on-surface-variant break-all">
-                {sub.mpPreapprovalId ?? "Sin débito recurrente (TRIAL)"}
+                {sub.mpPreapprovalId ?? "Sin cobro automático (Periodo de prueba)"}
               </p>
             </div>
           </div>
@@ -607,7 +620,7 @@ export function SubscriptionManager() {
             Historial de cobros de suscripción
           </h2>
           <p className="text-sm text-on-surface-variant">
-            Pagos recurrentes procesados para tu cuenta SaaS.
+            Pagos recurrentes procesados para tu restaurante.
           </p>
         </div>
 
@@ -655,8 +668,8 @@ export function SubscriptionManager() {
       >
         {sub?.status === "TRIAL" ? (
           <Alert variant="warning" title="Desactivación inmediata">
-            Tu suscripción se encuentra en período de prueba gratuita (TRIAL).
-            Al cancelar, pasará de inmediato a estado <strong>CANCELED</strong>{" "}
+            Tu suscripción se encuentra en período de prueba gratuita.
+            Al cancelar, pasará de inmediato a estado <strong>Cancelada</strong>{" "}
             y tu restaurante vinculado se desactivará automáticamente.
           </Alert>
         ) : (

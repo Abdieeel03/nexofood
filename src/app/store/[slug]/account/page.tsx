@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Link from "next/link";
 import { ErrorStateView } from "@/components/ui/ErrorStateView";
 import { Icon } from "@/components/ui/Icon";
 import { resolveStoreTenantOrNotFound } from "@/lib/store-server";
+import { buildStoreHref, extractStoreSubdomain } from "@/lib/store-url";
 import { AccountManager } from "@/modules/account";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +30,16 @@ export default async function StoreSlugAccountPage({
   const storeName = tenantResult.tenant.name;
   const storeSlug = tenantResult.tenant.slug;
 
+  const headersList = await headers();
+  const rawHost =
+    headersList.get("x-forwarded-host") || headersList.get("host") || "";
+  const host = rawHost.split(",")[0].trim();
+  const subdomainSlug = extractStoreSubdomain(host);
+  const storeHref =
+    subdomainSlug === storeSlug.toLowerCase()
+      ? "/"
+      : buildStoreHref(storeSlug);
+
   return (
     <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-8 space-y-6">
       <nav
@@ -35,7 +47,7 @@ export default async function StoreSlugAccountPage({
         className="flex items-center gap-1.5 text-xs font-semibold text-on-surface-variant"
       >
         <Link
-          href={`/store/${encodeURIComponent(storeSlug)}`}
+          href={storeHref}
           className="hover:text-primary transition-colors"
         >
           {storeName}

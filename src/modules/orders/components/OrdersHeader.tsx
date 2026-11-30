@@ -53,7 +53,7 @@ export function OrdersHeader({
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-outline-variant bg-surface-card text-xs font-semibold text-on-surface hover:bg-surface-container-low hover:text-primary transition-colors"
           >
             <Icon name="skillet" size={16} />
-            <span>Cocina KDS</span>
+            <span>Pantalla de cocina</span>
           </Link>
         )}
 

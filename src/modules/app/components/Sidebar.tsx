@@ -53,7 +53,14 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [isPending, startTransition] = useTransition();
-  const { user, activeTenant, activeRole, systemRole } = useSessionTenant();
+  const {
+    user,
+    activeTenant,
+    activeRole,
+    systemRole,
+    clearWorkspaceSelection,
+    clearSession,
+  } = useSessionTenant();
 
   const userMenuTriggerId = useId();
   const userMenuPopoverId = useId();
@@ -75,6 +82,7 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
       } catch {
         // Redirigir aunque falle la petición
       }
+      clearSession();
       queryClient.setQueryData(storeKeys.me, null);
       queryClient.removeQueries({ queryKey: ["store"] });
       queryClient.removeQueries({ queryKey: storeKeys.addresses });
@@ -335,8 +343,7 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
   const isOwner = Boolean(
     activeTenant &&
       (activeRole === "OWNER" ||
-        activeTenant.ownerId === user.id ||
-        systemRole === "SUPERADMIN")
+        activeTenant.ownerId === user.id)
   );
 
   const canAccessStoreSettings = Boolean(
@@ -402,11 +409,18 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
     }
 
     if (canViewCatalog(activeRole, systemRole)) {
-      tenantNavItems.push({
-        label: "Catálogo",
-        href: "/catalog",
-        icon: "restaurant_menu",
-      });
+      tenantNavItems.push(
+        {
+          label: "Catálogo",
+          href: "/catalog",
+          icon: "restaurant_menu",
+        },
+        {
+          label: "Inventario",
+          href: "/inventory",
+          icon: "inventory_2",
+        }
+      );
     }
 
     if (canManageMembers(activeRole, systemRole)) {
@@ -456,7 +470,7 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
   const roleDisplay = activeRole
     ? TENANT_STAFF_ROLE_META[activeRole].label
     : systemRole === "SUPERADMIN"
-      ? "Superadmin"
+      ? "Administrador global"
       : "Usuario";
 
   const renderNavSection = (title: string, items: NavItem[]) => {
@@ -541,7 +555,7 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
                 {activeTenant?.name ?? "NexoFood"}
               </span>
               <span className="text-xs font-semibold text-on-surface-variant block truncate">
-                {activeTenant ? `/${activeTenant.slug}` : "Panel SaaS"}
+                {activeTenant ? `/${activeTenant.slug}` : "Mi espacio"}
               </span>
             </div>
           </Link>
@@ -557,6 +571,34 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
             </button>
           )}
         </div>
+
+        {user.staffMemberships.length > 1 && (
+          <div className="px-3 pt-3">
+            <button
+              type="button"
+              onClick={() => {
+                clearWorkspaceSelection();
+                onCloseMobile?.();
+                router.push("/workspaces");
+              }}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-outline-variant/70 bg-surface-container-low/60 text-xs font-bold text-on-surface hover:border-primary hover:text-primary hover:bg-mint-subtle/40 transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2 truncate">
+                <Icon
+                  name="swap_horiz"
+                  size={18}
+                  className="text-primary shrink-0"
+                />
+                <span className="truncate">Cambiar restaurante</span>
+              </span>
+              <Icon
+                name="chevron_right"
+                size={16}
+                className="text-on-surface-variant shrink-0"
+              />
+            </button>
+          </div>
+        )}
 
         {/* Navigation list */}
         <nav
@@ -612,7 +654,11 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
               {roleDisplay}
             </Badge>
             <span className="text-[11px] font-semibold text-on-surface-variant">
-              {systemRole}
+              {user.staffMemberships.length > 1
+                ? `${user.staffMemberships.length} locales`
+                : activeTenant
+                  ? "Local activo"
+                  : "Mi cuenta"}
             </span>
           </div>
         </button>
@@ -646,6 +692,27 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
               <span className="truncate">Mi Cuenta</span>
             </Link>
 
+            {user.staffMemberships.length > 1 && (
+              <button
+                type="button"
+                onPointerMove={handleMenuItemPointerMove}
+                onClick={() => {
+                  closeUserMenu({ restoreFocus: false });
+                  clearWorkspaceSelection();
+                  onCloseMobile?.();
+                  router.push("/workspaces");
+                }}
+                className="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-on-surface hover:bg-mint-subtle hover:text-primary transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                <Icon
+                  name="swap_horiz"
+                  size={18}
+                  className="text-primary shrink-0"
+                />
+                <span className="truncate">Cambiar restaurante</span>
+              </button>
+            )}
+
             {canAccessStoreSettings && (
               <Link
                 href="/dashboard/settings"
@@ -661,7 +728,7 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
                 }`}
               >
                 <Icon name="settings" size={18} className="text-primary shrink-0" />
-                <span className="truncate">Configuración de store</span>
+                <span className="truncate">Configuración del local</span>
               </Link>
             )}
 

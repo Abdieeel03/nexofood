@@ -159,7 +159,7 @@ export function EditMemberRoleDialog({
                     className="h-4 w-4 accent-primary cursor-pointer"
                   />
                   <span className="text-sm font-bold text-on-surface">
-                    {meta.label} ({roleOption})
+                    {meta.label}
                   </span>
                 </label>
               );

@@ -10,6 +10,7 @@ import { Icon } from "@/components/ui/Icon";
 import { getApiErrorMessage, isApiError } from "@/lib/api-client";
 import { formatCurrencyPEN, formatDateTime } from "@/lib/format";
 import { PAYMENT_STATUS_META } from "@/lib/order-state-machine";
+import { buildStoreHref } from "@/lib/store-url";
 import { useStoreUi } from "@/stores/store-ui.store";
 import { getLastPaymentSessionKey } from "../../mutations/use-checkout-mutation";
 import { storeKeys } from "../../queries/keys";
@@ -142,13 +143,13 @@ export const CheckoutResultView: React.FC<CheckoutResultViewProps> = ({
           </div>
           <div className="flex flex-wrap justify-center gap-3">
             <Link
-              href={`/store/${encodeURIComponent(slug)}/orders`}
+              href={buildStoreHref(slug, "/orders")}
               className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-primary text-on-primary text-sm font-bold hover:bg-on-primary-fixed-variant transition-colors"
             >
               Ver mis pedidos
             </Link>
             <Link
-              href={`/store/${encodeURIComponent(slug)}`}
+              href={buildStoreHref(slug)}
               className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-outline-variant bg-surface-card text-sm font-bold text-on-surface hover:border-primary transition-colors"
             >
               Volver a {storeName}
@@ -190,7 +191,7 @@ export const CheckoutResultView: React.FC<CheckoutResultViewProps> = ({
             Reintentar
           </Button>
           <Link
-            href={`/store/${encodeURIComponent(slug)}`}
+            href={buildStoreHref(slug)}
             className="inline-flex items-center px-4 py-2.5 rounded-xl border border-outline-variant text-sm font-bold text-on-surface hover:border-primary"
           >
             Volver al menú
@@ -298,7 +299,7 @@ export const CheckoutResultView: React.FC<CheckoutResultViewProps> = ({
           {isApproved ? (
             <>
               <Link
-                href={`/store/${encodeURIComponent(slug)}/orders`}
+                href={buildStoreHref(slug, "/orders")}
                 className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-outline-variant bg-surface-card text-sm font-bold text-on-surface hover:border-primary hover:text-primary transition-colors"
               >
                 <Icon name="receipt_long" size={18} />
@@ -306,7 +307,10 @@ export const CheckoutResultView: React.FC<CheckoutResultViewProps> = ({
               </Link>
               {payment.orderId && (
                 <Link
-                  href={`/store/${encodeURIComponent(slug)}/orders/${encodeURIComponent(payment.orderId)}/tracking`}
+                  href={buildStoreHref(
+                    slug,
+                    `/orders/${encodeURIComponent(payment.orderId)}/tracking`
+                  )}
                   className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-secondary-container text-on-secondary text-sm font-bold hover:bg-secondary-accent shadow-cta transition-colors"
                 >
                   <Icon name="local_shipping" size={18} />
@@ -317,7 +321,7 @@ export const CheckoutResultView: React.FC<CheckoutResultViewProps> = ({
           ) : (
             <>
               <Link
-                href={`/store/${encodeURIComponent(slug)}`}
+                href={buildStoreHref(slug)}
                 className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-primary text-on-primary text-sm font-bold hover:bg-on-primary-fixed-variant transition-colors"
               >
                 <Icon name="arrow_back" size={18} />

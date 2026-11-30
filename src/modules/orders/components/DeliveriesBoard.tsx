@@ -1,16 +1,14 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { Alert } from "@/components/ui/Alert";
-import { Badge } from "@/components/ui/Badge";
+import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
 import { TrackingMap } from "@/components/ui/TrackingMap";
 import { getApiErrorMessage } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/format";
-import { ORDER_STATUS_META } from "@/lib/order-state-machine";
 import {
   canSendDriverLocation,
   canViewDeliveries,
@@ -28,6 +26,7 @@ import type { DeliveryTrackingResponse } from "@/schemas/tracking.schema";
 import { useUpdateDriverOrderStatusMutation } from "../mutations/use-order-mutations";
 import { useDriverOrdersQuery } from "../queries/use-saas-orders-query";
 import { formatRelativeTimestamp } from "../utils/time";
+import { NavigationLinksButton } from "./NavigationLinksButton";
 
 export interface DeliveriesBoardProps {
   tenantId: string;
@@ -37,16 +36,22 @@ export interface DeliveriesBoardProps {
   actorUserId: string;
 }
 
-const STATUS_FILTER_OPTIONS: Array<{
-  value: DriverOrderStatus | "ALL";
-  label: string;
-}> = [
-  { value: "ALL", label: "Todas mis entregas" },
-  { value: "EN_PREPARACION", label: "En preparación" },
-  { value: "LISTO_PARA_ENTREGA", label: "Listas para recoger" },
-  { value: "EN_CAMINO", label: "En camino" },
-  { value: "ENTREGADO", label: "Entregadas" },
-];
+type DeliveryTabKey =
+  | "ACTIVE"
+  | "LISTO_PARA_ENTREGA"
+  | "EN_CAMINO"
+  | "ENTREGADO"
+  | "ALL";
+
+const DRIVER_STATUS_BADGE: Record<
+  DriverOrderStatus,
+  { label: string; variant: BadgeVariant }
+> = {
+  EN_PREPARACION: { label: "En preparación", variant: "info" },
+  LISTO_PARA_ENTREGA: { label: "Listo para recoger", variant: "primary" },
+  EN_CAMINO: { label: "En ruta al cliente", variant: "secondary" },
+  ENTREGADO: { label: "Entregado", variant: "success" },
+};
 
 function hasValidCoords(
   lat?: number | null,
@@ -58,6 +63,21 @@ function hasValidCoords(
     typeof lng === "number" &&
     Number.isFinite(lng)
   );
+}
+
+function buildGoogleMapsDirUrl(
+  lat?: number | null,
+  lng?: number | null,
+  address?: string | null
+): string | null {
+  if (hasValidCoords(lat, lng)) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=driving`;
+  }
+  const trimmed = address?.trim();
+  if (trimmed) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(trimmed)}&travelmode=driving`;
+  }
+  return null;
 }
 
 interface DeliveryOrderCardProps {
@@ -87,10 +107,16 @@ function DeliveryOrderCard({
 }: DeliveryOrderCardProps) {
   const [liveTrackingOverride, setLiveTrackingOverride] =
     useState<DeliveryTrackingResponse | null>(null);
+  const [showMobileMap, setShowMobileMap] = useState(false);
+  const [isProductsOpen, setIsProductsOpen] = useState(
+    () => order.items.length <= 2
+  );
 
+  const isReadyForPickup = order.status === "LISTO_PARA_ENTREGA";
   const isInRoute = order.status === "EN_CAMINO";
-  const isActiveDelivery =
-    order.status === "LISTO_PARA_ENTREGA" || order.status === "EN_CAMINO";
+  const isDelivered = order.status === "ENTREGADO";
+  const isActiveDelivery = isReadyForPickup || isInRoute;
+  const isPickupCompleted = isInRoute || isDelivered;
 
   const trackingQuery = useDriverOrderTrackingQuery(
     tenantId,
@@ -103,24 +129,14 @@ function DeliveryOrderCard({
     ? (liveTrackingOverride ?? trackingQuery.data ?? null)
     : null;
 
-  const statusMeta = ORDER_STATUS_META[order.status];
+  const statusMeta = DRIVER_STATUS_BADGE[order.status];
   const canOperate = canViewDeliveries(activeRole, systemRole);
-  const canStartRoute = canOperate && order.status === "LISTO_PARA_ENTREGA";
-  const canConfirmDelivery = canOperate && order.status === "EN_CAMINO";
+  const canStartRoute = canOperate && isReadyForPickup;
+  const canConfirmDelivery = canOperate && isInRoute;
 
-  // `/driver/orders` devuelve únicamente órdenes asignadas al usuario autenticado.
   const showTelemetry =
     isInRoute &&
     canSendDriverLocation(activeRole, systemRole, actorUserId, actorUserId);
-
-  const hasDeliveryCoords = hasValidCoords(
-    order.deliveryLatitude,
-    order.deliveryLongitude
-  );
-  const hasPickupCoords = hasValidCoords(
-    order.pickupLatitude,
-    order.pickupLongitude
-  );
 
   const effectiveStoreLat =
     currentTracking?.storeLatitude ?? order.pickupLatitude ?? null;
@@ -131,42 +147,360 @@ function DeliveryOrderCard({
   const effectiveDestLng =
     currentTracking?.destinationLongitude ?? order.deliveryLongitude ?? null;
 
+  const pickupMapUrl = buildGoogleMapsDirUrl(
+    order.pickupLatitude,
+    order.pickupLongitude,
+    order.pickupAddress
+  );
+
+  const displayMinutes =
+    currentTracking?.etaMinutes ?? order.estimatedDeliveryMinutes ?? null;
+  const displayDistanceKm =
+    currentTracking?.remainingDistanceKm ?? order.estimatedDistanceKm ?? null;
+
+  const etaSummaryParts: string[] = [];
+  if (displayMinutes !== null) {
+    etaSummaryParts.push(`~${displayMinutes} min`);
+  }
+  if (displayDistanceKm !== null) {
+    etaSummaryParts.push(`${displayDistanceKm.toFixed(1)} km`);
+  }
+  const etaSummary = etaSummaryParts.join(" · ");
+
+  const storeDisplayName = order.pickupStoreName || tenantName;
+
   return (
-    <article className="rounded-2xl border border-outline-variant bg-surface-card p-5 shadow-level-1 space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-outline-variant/50 pb-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-xl font-extrabold text-on-surface tabular-nums">
-              {order.orderNumber}
-            </h2>
-            <Badge variant={statusMeta.variant} size="md" dot>
-              {statusMeta.label}
-            </Badge>
-          </div>
-          <p className="text-xs text-on-surface-variant flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
-            <span>Creado: {formatDateTime(order.createdAt)}</span>
-            {order.dispatchedAt && (
-              <span>Despachado: {formatDateTime(order.dispatchedAt)}</span>
-            )}
-            {order.deliveredAt && (
-              <span>Entregado: {formatDateTime(order.deliveredAt)}</span>
-            )}
-          </p>
+    <article className="overflow-hidden rounded-2xl border border-outline-variant bg-surface-card p-4 sm:p-5 shadow-level-1 space-y-4">
+      {/* Cabecera compacta y escaneable */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant/50 pb-3">
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          <h2 className="text-lg sm:text-xl font-extrabold text-on-surface tabular-nums">
+            {order.orderNumber}
+          </h2>
+          <Badge variant={statusMeta.variant} size="sm" dot>
+            {statusMeta.label}
+          </Badge>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 text-xs font-semibold text-on-surface-variant tabular-nums">
+          {etaSummary ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-surface-container-low px-2.5 py-1 text-on-surface font-bold">
+              <Icon name="schedule" size={14} className="text-primary" />
+              <span>{etaSummary}</span>
+            </span>
+          ) : null}
+          {order.deliveredAt ? (
+            <span>Entregado {formatRelativeTimestamp(order.deliveredAt)}</span>
+          ) : order.dispatchedAt ? (
+            <span>Salió {formatRelativeTimestamp(order.dispatchedAt)}</span>
+          ) : (
+            <span>{formatRelativeTimestamp(order.createdAt)}</span>
+          )}
+        </div>
+      </div>
+
+      {/* Dos pasos visuales claros (1 columna en móvil, 2 columnas en desktop) */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+        {/* Columna izquierda: Paso 1 + Paso 2 */}
+        <div className="space-y-3">
+          {/* Paso 1 · Recoger en local */}
+          {isPickupCompleted ? (
+            <div className="rounded-xl border border-primary/25 bg-mint-subtle/20 px-3.5 py-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Icon
+                  name="check_circle"
+                  size={18}
+                  className="text-primary shrink-0"
+                />
+                <p className="text-xs sm:text-sm font-semibold text-on-surface truncate">
+                  Paso 1 · Recogido en {storeDisplayName}
+                </p>
+              </div>
+              {pickupMapUrl && !isDelivered && (
+                <a
+                  href={pickupMapUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline shrink-0 py-1"
+                >
+                  <span>Mapa al local</span>
+                  <Icon name="open_in_new" size={13} />
+                </a>
+              )}
+            </div>
+          ) : (
+            <section
+              aria-label="Paso 1: Recoger en local"
+              className={`rounded-xl border p-3.5 space-y-2 transition-colors ${
+                isReadyForPickup
+                  ? "border-primary/50 bg-mint-subtle/30 ring-1 ring-primary/20"
+                  : "border-outline-variant/70 bg-surface-container-low/50"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-primary">
+                  <Icon name="storefront" size={16} />
+                  <span>Paso 1 · Recoger en local</span>
+                </span>
+                {isReadyForPickup && (
+                  <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-bold text-primary">
+                    Siguiente
+                  </span>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <p className="text-base font-bold text-on-surface leading-snug">
+                  {storeDisplayName}
+                </p>
+                {order.pickupAddress && (
+                  <p className="text-sm text-on-surface-variant leading-snug">
+                    {order.pickupAddress}
+                  </p>
+                )}
+              </div>
+
+              {(pickupMapUrl || order.pickupPhone) && (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {pickupMapUrl && (
+                    <a
+                      href={pickupMapUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-surface-card px-3 py-1.5 text-xs font-bold text-primary hover:border-primary"
+                    >
+                      <Icon name="directions" size={14} />
+                      <span>Mapa al local</span>
+                      <Icon name="open_in_new" size={12} />
+                    </a>
+                  )}
+                  {order.pickupPhone && (
+                    <a
+                      href={`tel:${order.pickupPhone}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-surface-card px-3 py-1.5 text-xs font-bold text-on-surface hover:border-primary tabular-nums"
+                    >
+                      <Icon name="call" size={14} className="text-primary" />
+                      <span>{order.pickupPhone}</span>
+                    </a>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
+          {/* Paso 2 · Entregar al cliente */}
+          <section
+            aria-label="Paso 2: Entregar al cliente"
+            className={`rounded-xl border p-3.5 space-y-3 transition-colors ${
+              isInRoute
+                ? "border-primary/50 bg-mint-subtle/30 ring-1 ring-primary/20"
+                : "border-outline-variant/70 bg-surface-container-low/40"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-on-surface-variant">
+                <Icon
+                  name="location_on"
+                  size={16}
+                  className="text-secondary-container"
+                />
+                <span>Paso 2 · Entregar al cliente</span>
+              </span>
+              {isInRoute && (
+                <span className="rounded-full bg-secondary-container/15 px-2 py-0.5 text-[11px] font-bold text-secondary-container">
+                  En curso
+                </span>
+              )}
+            </div>
+
+            {/* Cliente + botón táctil Llamar */}
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-on-surface-variant">
+                  Cliente
+                </p>
+                <p className="text-base font-bold text-on-surface truncate">
+                  {order.customerFullName || "Comensal"}
+                </p>
+              </div>
+
+              {order.customerPhone ? (
+                <a
+                  href={`tel:${order.customerPhone}`}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-primary text-on-primary px-4 min-h-[44px] text-sm font-bold shadow-sm hover:opacity-95 shrink-0"
+                >
+                  <Icon name="call" size={18} />
+                  <span>Llamar</span>
+                </a>
+              ) : (
+                <span className="text-xs text-on-surface-variant shrink-0">
+                  Sin teléfono
+                </span>
+              )}
+            </div>
+
+            {/* Dirección grande y legible */}
+            <div className="rounded-lg bg-surface-card/90 border border-outline-variant/50 p-3 space-y-1">
+              <p className="text-xs font-semibold text-on-surface-variant">
+                Dirección de entrega
+              </p>
+              <p className="text-base font-bold text-on-surface leading-snug">
+                {order.deliveryAddress || "Dirección no especificada"}
+              </p>
+            </div>
+
+            {/* Nota destacada del pedido */}
+            {order.notes && (
+              <Alert variant="info" title="Nota del cliente">
+                {order.notes}
+              </Alert>
+            )}
+
+            {/* Navegación cómoda (Google Maps / Waze) */}
+            {!isDelivered && (
+              <div className="pt-0.5">
+                <NavigationLinksButton
+                  latitude={order.deliveryLatitude}
+                  longitude={order.deliveryLongitude}
+                  address={order.deliveryAddress}
+                  className="gap-2.5 [&_a]:min-h-[42px] [&_a]:px-3.5 [&_a]:py-2 [&_a]:text-sm [&_a]:rounded-xl"
+                />
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Columna derecha: Productos colapsables + Mapa + Ubicación en vivo */}
+        <div className="space-y-3">
+          {/* Productos del pedido colapsables */}
+          <details
+            open={isProductsOpen}
+            onToggle={(e) => setIsProductsOpen(e.currentTarget.open)}
+            className="group rounded-xl border border-outline-variant/70 bg-surface-container-low/30"
+          >
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3.5 py-3 text-sm font-bold text-on-surface select-none [&::-webkit-details-marker]:hidden">
+              <span className="inline-flex items-center gap-2">
+                <Icon
+                  name="receipt_long"
+                  size={17}
+                  className="text-primary"
+                />
+                <span>Productos del pedido ({order.items.length})</span>
+              </span>
+              <Icon
+                name="expand_more"
+                size={20}
+                className="text-on-surface-variant transition-transform group-open:rotate-180"
+              />
+            </summary>
+
+            <ul className="divide-y divide-outline-variant/40 border-t border-outline-variant/50 text-sm">
+              {order.items.map((item) => (
+                <li key={item.id} className="px-3.5 py-2.5">
+                  <p className="font-semibold text-on-surface">
+                    <strong className="tabular-nums text-primary">
+                      {item.quantity}×
+                    </strong>{" "}
+                    {item.productName}
+                  </p>
+                  {item.notes && (
+                    <p className="mt-0.5 text-xs font-medium text-[#92400e]">
+                      Nota: {item.notes}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </details>
+
+          {/* Barra móvil limpia de ubicación en vivo */}
+          {showTelemetry && (
+            <DriverGpsTelemetryCard
+              tenantId={tenantId}
+              orderId={order.id}
+              orderNumber={order.orderNumber}
+              onLocationUpdated={setLiveTrackingOverride}
+            />
+          )}
+
+          {/* Mapa: oculto detrás de botón en móvil (< md), visible directo en md+ cuando está EN_CAMINO */}
+          {isActiveDelivery && (
+            <div className="space-y-2">
+              <div className="md:hidden space-y-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  fullWidth
+                  icon={showMobileMap ? "expand_less" : "map"}
+                  iconPosition="left"
+                  className="min-h-[44px]"
+                  onClick={() => setShowMobileMap((prev) => !prev)}
+                >
+                  {showMobileMap ? "Ocultar mapa" : "Ver mapa aquí"}
+                </Button>
+
+                {showMobileMap && (
+                  <TrackingMap
+                    storeLatitude={effectiveStoreLat}
+                    storeLongitude={effectiveStoreLng}
+                    storeName={storeDisplayName}
+                    destinationLatitude={effectiveDestLat}
+                    destinationLongitude={effectiveDestLng}
+                    deliveryAddress={order.deliveryAddress}
+                    driverLatitude={currentTracking?.driverLatitude}
+                    driverLongitude={currentTracking?.driverLongitude}
+                    driverName={currentTracking?.driverName ?? "Tu ubicación"}
+                    heading={currentTracking?.heading}
+                    stale={currentTracking?.stale}
+                    heightClassName="h-64"
+                  />
+                )}
+              </div>
+
+              {isInRoute && (
+                <div className="hidden md:block space-y-1.5">
+                  <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
+                    Mapa de ruta y entrega
+                  </p>
+                  <TrackingMap
+                    storeLatitude={effectiveStoreLat}
+                    storeLongitude={effectiveStoreLng}
+                    storeName={storeDisplayName}
+                    destinationLatitude={effectiveDestLat}
+                    destinationLongitude={effectiveDestLng}
+                    deliveryAddress={order.deliveryAddress}
+                    driverLatitude={currentTracking?.driverLatitude}
+                    driverLongitude={currentTracking?.driverLongitude}
+                    driverName={currentTracking?.driverName ?? "Tu ubicación"}
+                    heading={currentTracking?.heading}
+                    stale={currentTracking?.stale}
+                    heightClassName="h-72"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Botón principal ancho completo y grande al pie */}
+      {(canStartRoute || canConfirmDelivery) && (
+        <div className="pt-1 border-t border-outline-variant/40">
           {canStartRoute && (
             <Button
               type="button"
               variant="primary"
-              size="sm"
+              size="lg"
+              fullWidth
+              className="min-h-[48px]"
               icon="two_wheeler"
               iconPosition="left"
               isLoading={isUpdatingThis}
               disabled={isAnyUpdating}
               onClick={() => onStartRoute(order.id)}
             >
-              Iniciar ruta (En camino)
+              Recogí el pedido · Iniciar ruta
             </Button>
           )}
 
@@ -174,7 +508,9 @@ function DeliveryOrderCard({
             <Button
               type="button"
               variant="secondary"
-              size="sm"
+              size="lg"
+              fullWidth
+              className="min-h-[48px]"
               icon="check_circle"
               iconPosition="left"
               disabled={isAnyUpdating}
@@ -184,215 +520,6 @@ function DeliveryOrderCard({
             </Button>
           )}
         </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Columna izquierda: Recojo, Cliente y Destino */}
-        <div className="space-y-3 text-sm">
-          {/* Tarjeta de Recojo (Restaurante) */}
-          <div className="rounded-xl border border-outline-variant/60 bg-surface-container-low/50 p-3.5 space-y-1.5">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
-              <Icon name="storefront" size={15} className="text-primary" />
-              <span>Punto de recojo</span>
-            </p>
-            <p className="font-bold text-on-surface">
-              {order.pickupStoreName || tenantName}
-            </p>
-            {order.pickupAddress && (
-              <p className="text-xs text-on-surface-variant">
-                {order.pickupAddress}
-              </p>
-            )}
-            <div className="flex flex-wrap items-center gap-3 pt-0.5 text-xs">
-              {order.pickupPhone && (
-                <a
-                  href={`tel:${order.pickupPhone}`}
-                  className="inline-flex items-center gap-1 font-semibold text-primary hover:underline tabular-nums"
-                >
-                  <Icon name="call" size={14} />
-                  <span>{order.pickupPhone}</span>
-                </a>
-              )}
-              {hasPickupCoords && (
-                <a
-                  href={`https://www.google.com/maps/dir/?api=1&destination=${order.pickupLatitude},${order.pickupLongitude}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
-                >
-                  <span>Cómo llegar al local</span>
-                  <Icon name="open_in_new" size={14} />
-                </a>
-              )}
-            </div>
-          </div>
-
-          {/* Tarjeta de Cliente */}
-          <div className="rounded-xl border border-outline-variant/60 bg-surface-card p-3.5 space-y-1">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
-              <Icon name="person" size={15} className="text-primary" />
-              <span>Cliente</span>
-            </p>
-            <p className="font-bold text-on-surface">
-              {order.customerFullName || "Comensal"}
-            </p>
-            {order.customerPhone ? (
-              <p>
-                <a
-                  href={`tel:${order.customerPhone}`}
-                  className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline tabular-nums"
-                >
-                  <Icon name="call" size={16} />
-                  <span>{order.customerPhone}</span>
-                </a>
-              </p>
-            ) : (
-              <p className="text-xs text-on-surface-variant">
-                Teléfono no registrado
-              </p>
-            )}
-          </div>
-
-          {/* Tarjeta de Destino */}
-          <div className="rounded-xl border border-outline-variant/60 bg-surface-container-low/50 p-3.5 space-y-2">
-            <p className="text-[11px] font-extrabold uppercase tracking-wider text-on-surface-variant flex items-center gap-1.5">
-              <Icon
-                name="location_on"
-                size={15}
-                className="text-secondary-container"
-              />
-              <span>Destino de entrega</span>
-            </p>
-            <p className="font-semibold text-on-surface">
-              {order.deliveryAddress || "Dirección no especificada"}
-            </p>
-
-            {hasDeliveryCoords && (
-              <div className="space-y-1.5">
-                <p className="text-xs font-mono text-on-surface-variant tabular-nums">
-                  {order.deliveryLatitude?.toFixed(6)},{" "}
-                  {order.deliveryLongitude?.toFixed(6)}
-                </p>
-                <div className="flex flex-wrap items-center gap-3 text-xs">
-                  <a
-                    href={`https://www.google.com/maps/dir/?api=1&destination=${order.deliveryLatitude},${order.deliveryLongitude}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-bold text-primary hover:underline"
-                  >
-                    <Icon name="directions" size={15} />
-                    <span>Google Maps</span>
-                    <Icon name="open_in_new" size={13} />
-                  </a>
-                  <a
-                    href={`https://www.openstreetmap.org/?mlat=${order.deliveryLatitude}&mlon=${order.deliveryLongitude}#map=17/${order.deliveryLatitude}/${order.deliveryLongitude}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 font-semibold text-on-surface-variant hover:text-primary hover:underline"
-                  >
-                    <span>OpenStreetMap</span>
-                    <Icon name="open_in_new" size={13} />
-                  </a>
-                </div>
-              </div>
-            )}
-
-            {(order.etaMessage ||
-              order.estimatedDistanceKm != null ||
-              order.estimatedDeliveryMinutes != null ||
-              order.estimatedArrivalAt) && (
-              <div className="pt-1 border-t border-outline-variant/40 text-xs text-on-surface-variant space-y-0.5">
-                {order.etaMessage && (
-                  <p className="font-semibold text-primary">
-                    {order.etaMessage}
-                  </p>
-                )}
-                <p className="tabular-nums">
-                  {order.estimatedDistanceKm != null && (
-                    <span>{order.estimatedDistanceKm.toFixed(2)} km</span>
-                  )}
-                  {order.estimatedDistanceKm != null &&
-                    order.estimatedDeliveryMinutes != null &&
-                    " · "}
-                  {order.estimatedDeliveryMinutes != null && (
-                    <span>~{order.estimatedDeliveryMinutes} min</span>
-                  )}
-                  {order.estimatedArrivalAt && (
-                    <span>
-                      {" · "}Llegada est.{" "}
-                      {formatDateTime(order.estimatedArrivalAt)}
-                    </span>
-                  )}
-                </p>
-              </div>
-            )}
-          </div>
-
-          {order.notes && (
-            <Alert variant="info" title="Notas del pedido">
-              {order.notes}
-            </Alert>
-          )}
-        </div>
-
-        {/* Columna derecha: Lista de productos + Mapa en vivo */}
-        <div className="space-y-4">
-          <div className="space-y-2.5">
-            <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-              Checklist de productos ({order.items.length})
-            </p>
-            <ul className="divide-y divide-outline-variant/40 rounded-xl border border-outline-variant/60 bg-surface-container-low/30 text-sm">
-              {order.items.map((item) => (
-                <li key={item.id} className="px-3 py-2">
-                  <div className="flex items-start gap-2">
-                    <span className="font-semibold text-on-surface">
-                      <strong className="tabular-nums text-primary">
-                        {item.quantity}×
-                      </strong>{" "}
-                      {item.productName}
-                    </span>
-                  </div>
-                  {item.notes && (
-                    <p className="mt-0.5 text-xs text-[#92400e]">
-                      Nota: {item.notes}
-                    </p>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </div>
-
-          {isActiveDelivery && (
-            <div className="space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                Mapa de ruta y entrega
-              </p>
-              <TrackingMap
-                storeLatitude={effectiveStoreLat}
-                storeLongitude={effectiveStoreLng}
-                storeName={order.pickupStoreName || tenantName}
-                destinationLatitude={effectiveDestLat}
-                destinationLongitude={effectiveDestLng}
-                deliveryAddress={order.deliveryAddress}
-                driverLatitude={currentTracking?.driverLatitude}
-                driverLongitude={currentTracking?.driverLongitude}
-                driverName={currentTracking?.driverName ?? "Tu ubicación"}
-                heading={currentTracking?.heading}
-                stale={currentTracking?.stale}
-                heightClassName="h-72"
-              />
-            </div>
-          )}
-        </div>
-      </div>
-
-      {showTelemetry && (
-        <DriverGpsTelemetryCard
-          tenantId={tenantId}
-          orderId={order.id}
-          orderNumber={order.orderNumber}
-          onLocationUpdated={setLiveTrackingOverride}
-        />
       )}
     </article>
   );
@@ -405,23 +532,74 @@ export function DeliveriesBoard({
   systemRole,
   actorUserId,
 }: DeliveriesBoardProps) {
-  const [statusFilter, setStatusFilter] = useState<DriverOrderStatus | "ALL">(
-    "ALL"
-  );
+  const [activeTab, setActiveTab] = useState<DeliveryTabKey>("ACTIVE");
   const [actionError, setActionError] = useState<string | null>(null);
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [confirmDeliverOrder, setConfirmDeliverOrder] =
     useState<DriverOrderResponse | null>(null);
 
-  const filterSelectId = useId();
-
-  const deliveriesQuery = useDriverOrdersQuery(
-    tenantId,
-    statusFilter === "ALL" ? undefined : statusFilter
-  );
+  const deliveriesQuery = useDriverOrdersQuery(tenantId, undefined);
   const updateStatusMutation = useUpdateDriverOrderStatusMutation(tenantId);
 
-  const deliveries = deliveriesQuery.data ?? [];
+  const allDeliveries = useMemo(
+    () => deliveriesQuery.data ?? [],
+    [deliveriesQuery.data]
+  );
+
+  const counts = useMemo(() => {
+    let pickup = 0;
+    let inRoute = 0;
+    let delivered = 0;
+
+    for (const order of allDeliveries) {
+      if (order.status === "LISTO_PARA_ENTREGA") pickup += 1;
+      else if (order.status === "EN_CAMINO") inRoute += 1;
+      else if (order.status === "ENTREGADO") delivered += 1;
+    }
+
+    return {
+      active: pickup + inRoute,
+      pickup,
+      inRoute,
+      delivered,
+      all: allDeliveries.length,
+    };
+  }, [allDeliveries]);
+
+  const visibleDeliveries = useMemo(() => {
+    if (activeTab === "ACTIVE") {
+      return allDeliveries
+        .filter(
+          (o) =>
+            o.status === "EN_CAMINO" || o.status === "LISTO_PARA_ENTREGA"
+        )
+        .sort((a, b) => {
+          if (a.status === b.status) return 0;
+          return a.status === "EN_CAMINO" ? -1 : 1;
+        });
+    }
+    if (activeTab === "ALL") {
+      return allDeliveries;
+    }
+    return allDeliveries.filter((o) => o.status === activeTab);
+  }, [activeTab, allDeliveries]);
+
+  const tabOptions: Array<{
+    key: DeliveryTabKey;
+    label: string;
+    count?: number;
+  }> = [
+    { key: "ACTIVE", label: "En curso", count: counts.active },
+    {
+      key: "LISTO_PARA_ENTREGA",
+      label: "Por recoger",
+      count: counts.pickup,
+    },
+    { key: "EN_CAMINO", label: "En camino", count: counts.inRoute },
+    { key: "ENTREGADO", label: "Entregados", count: counts.delivered },
+    { key: "ALL", label: "Todos" },
+  ];
+
   const showOrdersBackLink = canViewOrders(activeRole, systemRole);
 
   const handleTransition = (
@@ -449,72 +627,90 @@ export function DeliveriesBoard({
   };
 
   return (
-    <div className="space-y-6">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-on-surface">
-            Mis Entregas y Ruta
-          </h1>
-          <p className="mt-1 text-sm text-on-surface-variant flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>Pedidos de reparto asignados · {tenantName}</span>
-            {deliveriesQuery.dataUpdatedAt > 0 && (
-              <span className="inline-flex items-center gap-1 text-xs text-outline tabular-nums">
-                <Icon name="sync" size={14} />
-                <span>
-                  Actualizado{" "}
-                  {formatRelativeTimestamp(deliveriesQuery.dataUpdatedAt)}
+    <div className="space-y-4 sm:space-y-6">
+      <header className="space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-xl sm:text-3xl font-extrabold tracking-tight text-on-surface">
+              Mis Entregas
+            </h1>
+            <p className="mt-0.5 text-xs sm:text-sm text-on-surface-variant flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+              <span className="truncate">{tenantName}</span>
+              {deliveriesQuery.dataUpdatedAt > 0 && (
+                <span className="inline-flex items-center gap-1 text-xs text-outline tabular-nums">
+                  <Icon name="sync" size={13} />
+                  <span>
+                    Actualizado{" "}
+                    {formatRelativeTimestamp(deliveriesQuery.dataUpdatedAt)}
+                  </span>
                 </span>
-              </span>
-            )}
-          </p>
-        </div>
-
-        <div id="deliveries-filter-bar" className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor={filterSelectId}
-              className="text-xs font-bold text-on-surface-variant"
-            >
-              Filtrar:
-            </label>
-            <select
-              id={filterSelectId}
-              value={statusFilter}
-              onChange={(e) =>
-                setStatusFilter(e.target.value as DriverOrderStatus | "ALL")
-              }
-              className="h-9 rounded-xl border border-outline-variant bg-surface-card px-3 text-xs font-semibold text-on-surface"
-            >
-              {STATUS_FILTER_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+              )}
+            </p>
           </div>
 
-          {showOrdersBackLink && (
-            <Link
-              href="/orders"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-outline-variant bg-surface-card px-3 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container-low"
-            >
-              <Icon name="arrow_back" size={16} />
-              <span>Pedidos</span>
-            </Link>
-          )}
+          <div className="flex items-center gap-2 shrink-0">
+            {showOrdersBackLink && (
+              <Link
+                href="/orders"
+                className="inline-flex items-center gap-1 rounded-xl border border-outline-variant bg-surface-card px-2.5 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container-low min-h-[36px]"
+              >
+                <Icon name="arrow_back" size={15} />
+                <span className="hidden sm:inline">Pedidos</span>
+              </Link>
+            )}
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            icon="refresh"
-            iconPosition="left"
-            isLoading={deliveriesQuery.isFetching}
-            onClick={() => deliveriesQuery.refetch()}
-          >
-            Actualizar
-          </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              icon="refresh"
+              iconPosition="left"
+              isLoading={deliveriesQuery.isFetching}
+              onClick={() => deliveriesQuery.refetch()}
+              aria-label="Actualizar entregas"
+            >
+              <span className="hidden sm:inline">Actualizar</span>
+              <span className="sm:hidden">Act.</span>
+            </Button>
+          </div>
         </div>
+
+        {/* Pestañas segmentadas tipo pill en scroll horizontal */}
+        <nav
+          id="deliveries-filter-bar"
+          aria-label="Filtrar entregas por estado"
+          className="flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1"
+        >
+          {tabOptions.map((tab) => {
+            const isSelected = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => setActiveTab(tab.key)}
+                className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer min-h-[38px] border ${
+                  isSelected
+                    ? "border-primary bg-primary text-on-primary shadow-sm"
+                    : "border-outline-variant bg-surface-card text-on-surface-variant hover:border-primary/50 hover:text-on-surface"
+                }`}
+              >
+                <span>{tab.label}</span>
+                {typeof tab.count === "number" && (
+                  <span
+                    className={`inline-flex items-center justify-center rounded-full px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums leading-none ${
+                      isSelected
+                        ? "bg-white/20 text-on-primary"
+                        : "bg-surface-container text-on-surface"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
       </header>
 
       {actionError && (
@@ -553,22 +749,25 @@ export function DeliveriesBoard({
         >
           {getApiErrorMessage(deliveriesQuery.error)}
         </Alert>
-      ) : deliveries.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-outline-variant bg-surface-card p-12 text-center space-y-3">
+      ) : visibleDeliveries.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-outline-variant bg-surface-card p-8 sm:p-12 text-center space-y-3">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-surface-container text-primary">
             <Icon name="two_wheeler" size={28} />
           </div>
-          <h2 className="text-lg font-extrabold text-on-surface">
-            Sin entregas asignadas
+          <h2 className="text-base sm:text-lg font-extrabold text-on-surface">
+            {activeTab === "ACTIVE"
+              ? "No tienes entregas en curso"
+              : "Sin entregas en esta pestaña"}
           </h2>
           <p className="text-sm text-on-surface-variant max-w-md mx-auto">
-            No tienes órdenes asignadas para el filtro actual. Cuando un
-            administrador te asigne un pedido de delivery aparecerá aquí.
+            {activeTab === "ACTIVE"
+              ? "Cuando tengas un pedido listo para recoger o en ruta aparecerá aquí automáticamente."
+              : "Cambia de pestaña o presiona actualizar cuando te asignen un pedido."}
           </p>
         </div>
       ) : (
-        <div id="deliveries-list-container" className="space-y-5">
-          {deliveries.map((order) => (
+        <div id="deliveries-list-container" className="space-y-4">
+          {visibleDeliveries.map((order) => (
             <DeliveryOrderCard
               key={order.id}
               tenantId={tenantId}
@@ -598,7 +797,7 @@ export function DeliveriesBoard({
             ? `Confirmar entrega ${confirmDeliverOrder.orderNumber}`
             : "Confirmar entrega"
         }
-        description="Esta acción cerrará el seguimiento GPS en vivo y acreditará los puntos de lealtad al comensal."
+        description="Esta acción finalizará el seguimiento en vivo y marcará el pedido como entregado."
         footer={
           <>
             <Button

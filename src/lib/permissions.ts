@@ -18,9 +18,10 @@ export function isTenantOwner(
 
 export function isStaffMember(
   staffRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null
+  _systemRole?: UserSystemRole | null
 ): boolean {
-  return isSuperAdmin(systemRole) || Boolean(staffRole);
+  void _systemRole;
+  return Boolean(staffRole);
 }
 
 export function getEffectiveTenantRole(
@@ -41,7 +42,7 @@ export function getDefaultRoleHomePath(
   staffRole?: TenantStaffRole | null,
   systemRole?: UserSystemRole | null
 ): string {
-  if (isSuperAdmin(systemRole)) return "/dashboard";
+  if (isSuperAdmin(systemRole) && !staffRole) return "/superadmin";
   if (staffRole === "OWNER") return "/dashboard";
   if (staffRole === "ADMIN") return "/orders";
   if (staffRole === "COCINERO") return "/orders/kds";
@@ -55,45 +56,38 @@ export function getDefaultRoleHomePath(
  */
 export function canViewDashboard(
   staffRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null,
+  _systemRole?: UserSystemRole | null,
   tenantOwnerId?: string | null,
   actorUserId?: string | null
 ): boolean {
-  return (
-    isSuperAdmin(systemRole) ||
-    isTenantOwner(staffRole, tenantOwnerId, actorUserId)
-  );
+  void _systemRole;
+  return isTenantOwner(staffRole, tenantOwnerId, actorUserId);
 }
 
 /**
  * Gestión de gastos y egresos del restaurante (`/tenants/{id}/expenses*`).
- * Solo `SUPERADMIN` y `OWNER`.
+ * Solo `OWNER`.
  */
 export function canManageExpenses(
   staffRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null,
+  _systemRole?: UserSystemRole | null,
   tenantOwnerId?: string | null,
   actorUserId?: string | null
 ): boolean {
-  return (
-    isSuperAdmin(systemRole) ||
-    isTenantOwner(staffRole, tenantOwnerId, actorUserId)
-  );
+  void _systemRole;
+  return isTenantOwner(staffRole, tenantOwnerId, actorUserId);
 }
 
 /**
  * Lecturas del catálogo en backoffice (`GET /tenants/{id}/taxes|categories|products|prices`).
- * Solo `SUPERADMIN`, `OWNER` y `ADMIN`.
+ * Solo `OWNER` y `ADMIN`.
  */
 export function canViewCatalog(
   staffRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null
+  _systemRole?: UserSystemRole | null
 ): boolean {
-  return (
-    isSuperAdmin(systemRole) ||
-    staffRole === "OWNER" ||
-    staffRole === "ADMIN"
-  );
+  void _systemRole;
+  return staffRole === "OWNER" || staffRole === "ADMIN";
 }
 
 /**
@@ -101,13 +95,10 @@ export function canViewCatalog(
  */
 export function canManageCatalog(
   staffRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null
+  _systemRole?: UserSystemRole | null
 ): boolean {
-  return (
-    isSuperAdmin(systemRole) ||
-    staffRole === "OWNER" ||
-    staffRole === "ADMIN"
-  );
+  void _systemRole;
+  return staffRole === "OWNER" || staffRole === "ADMIN";
 }
 
 /**
@@ -115,13 +106,10 @@ export function canManageCatalog(
  */
 export function canManageMembers(
   staffRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null
+  _systemRole?: UserSystemRole | null
 ): boolean {
-  return (
-    isSuperAdmin(systemRole) ||
-    staffRole === "OWNER" ||
-    staffRole === "ADMIN"
-  );
+  void _systemRole;
+  return staffRole === "OWNER" || staffRole === "ADMIN";
 }
 
 /**
@@ -133,10 +121,10 @@ export function canManageMembers(
 export function canAssignMemberRole(
   actorRole?: TenantStaffRole | null,
   targetRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null
+  _systemRole?: UserSystemRole | null
 ): boolean {
+  void _systemRole;
   if (!targetRole) return false;
-  if (isSuperAdmin(systemRole)) return true;
   if (actorRole === "OWNER") {
     return targetRole !== "OWNER";
   }
@@ -153,10 +141,11 @@ export function canAssignMemberRole(
 export function canModifyMember(
   actorRole: TenantStaffRole | null | undefined,
   memberRole: TenantStaffRole,
-  systemRole?: UserSystemRole | null
+  _systemRole?: UserSystemRole | null
 ): boolean {
+  void _systemRole;
   if (memberRole === "OWNER") return false;
-  if (isSuperAdmin(systemRole) || actorRole === "OWNER") return true;
+  if (actorRole === "OWNER") return true;
   if (actorRole === "ADMIN") {
     return memberRole === "COCINERO" || memberRole === "REPARTIDOR";
   }
@@ -168,13 +157,10 @@ export function canModifyMember(
  */
 export function canManageCustomers(
   staffRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null
+  _systemRole?: UserSystemRole | null
 ): boolean {
-  return (
-    isSuperAdmin(systemRole) ||
-    staffRole === "OWNER" ||
-    staffRole === "ADMIN"
-  );
+  void _systemRole;
+  return staffRole === "OWNER" || staffRole === "ADMIN";
 }
 
 /**
@@ -182,9 +168,10 @@ export function canManageCustomers(
  */
 export function canManageSettings(
   staffRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null
+  _systemRole?: UserSystemRole | null
 ): boolean {
-  return isSuperAdmin(systemRole) || staffRole === "OWNER";
+  void _systemRole;
+  return staffRole === "OWNER";
 }
 
 /**
@@ -192,9 +179,10 @@ export function canManageSettings(
  */
 export function canManageMp(
   staffRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null
+  _systemRole?: UserSystemRole | null
 ): boolean {
-  return isSuperAdmin(systemRole) || staffRole === "OWNER";
+  void _systemRole;
+  return staffRole === "OWNER";
 }
 
 /**
@@ -202,28 +190,22 @@ export function canManageMp(
  */
 export function canViewPaymentsAudit(
   staffRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null
+  _systemRole?: UserSystemRole | null
 ): boolean {
-  return (
-    isSuperAdmin(systemRole) ||
-    staffRole === "OWNER" ||
-    staffRole === "ADMIN"
-  );
+  void _systemRole;
+  return staffRole === "OWNER" || staffRole === "ADMIN";
 }
 
 /**
  * Consulta general de órdenes del restaurante (`GET /tenants/{id}/orders`).
- * Solo `SUPERADMIN`, `OWNER` y `ADMIN`.
+ * Solo `OWNER` y `ADMIN`.
  */
 export function canViewOrders(
   staffRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null
+  _systemRole?: UserSystemRole | null
 ): boolean {
-  return (
-    isSuperAdmin(systemRole) ||
-    staffRole === "OWNER" ||
-    staffRole === "ADMIN"
-  );
+  void _systemRole;
+  return staffRole === "OWNER" || staffRole === "ADMIN";
 }
 
 /**
@@ -231,10 +213,10 @@ export function canViewOrders(
  */
 export function canViewKds(
   staffRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null
+  _systemRole?: UserSystemRole | null
 ): boolean {
+  void _systemRole;
   return (
-    isSuperAdmin(systemRole) ||
     staffRole === "OWNER" ||
     staffRole === "ADMIN" ||
     staffRole === "COCINERO"
@@ -246,10 +228,10 @@ export function canViewKds(
  */
 export function canViewDeliveries(
   staffRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null
+  _systemRole?: UserSystemRole | null
 ): boolean {
+  void _systemRole;
   return (
-    isSuperAdmin(systemRole) ||
     staffRole === "OWNER" ||
     staffRole === "ADMIN" ||
     staffRole === "REPARTIDOR"
@@ -261,13 +243,10 @@ export function canViewDeliveries(
  */
 export function canViewLiveTracking(
   staffRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null
+  _systemRole?: UserSystemRole | null
 ): boolean {
-  return (
-    isSuperAdmin(systemRole) ||
-    staffRole === "OWNER" ||
-    staffRole === "ADMIN"
-  );
+  void _systemRole;
+  return staffRole === "OWNER" || staffRole === "ADMIN";
 }
 
 /**
@@ -275,13 +254,10 @@ export function canViewLiveTracking(
  */
 export function canAssignDriver(
   staffRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null
+  _systemRole?: UserSystemRole | null
 ): boolean {
-  return (
-    isSuperAdmin(systemRole) ||
-    staffRole === "OWNER" ||
-    staffRole === "ADMIN"
-  );
+  void _systemRole;
+  return staffRole === "OWNER" || staffRole === "ADMIN";
 }
 
 /**
@@ -289,15 +265,12 @@ export function canAssignDriver(
  */
 export function canSendDriverLocation(
   staffRole?: TenantStaffRole | null,
-  systemRole?: UserSystemRole | null,
+  _systemRole?: UserSystemRole | null,
   assignedDriverId?: string | null,
   actorUserId?: string | null
 ): boolean {
-  if (
-    isSuperAdmin(systemRole) ||
-    staffRole === "OWNER" ||
-    staffRole === "ADMIN"
-  ) {
+  void _systemRole;
+  if (staffRole === "OWNER" || staffRole === "ADMIN") {
     return true;
   }
   if (staffRole === "REPARTIDOR") {

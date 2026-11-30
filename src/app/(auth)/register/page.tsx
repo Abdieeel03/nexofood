@@ -5,7 +5,7 @@ import { RegisterForm } from "@/modules/auth/components/RegisterForm";
 export const metadata: Metadata = {
   title: "Crear cuenta",
   description:
-    "Crea tu cuenta en NexoFood para lanzar tu restaurante y storefront online.",
+    "Crea tu cuenta en NexoFood para lanzar tu restaurante y tienda en línea.",
 };
 
 export default function RegisterPage() {

@@ -32,7 +32,7 @@ import { useSuperadmin } from "../context/SuperadminContext";
 async function fetchActuatorSnapshot(): Promise<ActuatorSnapshotResponse> {
   const res = await fetch("/api/admin/actuator", { cache: "no-store" });
   if (!res.ok) {
-    throw new Error(`No se pudo consultar Actuator (${res.status})`);
+    throw new Error(`No se pudo consultar el estado del servicio (${res.status})`);
   }
   return (await res.json()) as ActuatorSnapshotResponse;
 }
@@ -83,7 +83,7 @@ export function SuperadminOverviewView() {
     event.preventDefault();
     const trimmed = tenantQuery.trim();
     if (!trimmed) {
-      setLookupError("Ingresa el slug o UUID de un restaurante.");
+      setLookupError("Ingresa el identificador o ID de un restaurante.");
       return;
     }
     setLookupError(null);
@@ -115,7 +115,7 @@ export function SuperadminOverviewView() {
       : null;
 
   let backendStatusLabel = "No verificado";
-  let backendStatusHint = "Consulta /actuator/health del servidor";
+  let backendStatusHint = "Estado general del servidor";
   let backendAccent: "primary" | "secondary" | "tertiary" | "neutral" =
     "neutral";
   let backendBadgeType: "success" | "danger" | "warning" | "neutral" =
@@ -123,29 +123,28 @@ export function SuperadminOverviewView() {
 
   if (actuatorQuery.isLoading) {
     backendStatusLabel = "…";
-    backendStatusHint = "Verificando estado del backend";
+    backendStatusHint = "Verificando estado del servidor";
   } else if (actuatorQuery.isError) {
     backendStatusLabel = "Sin enlace";
-    backendStatusHint = "No se pudo consultar el endpoint Actuator";
+    backendStatusHint = "No se pudo consultar el diagnóstico del servidor";
     backendAccent = "tertiary";
     backendBadgeType = "warning";
   } else if (healthStatus === "UP") {
-    backendStatusLabel = "UP";
-    backendStatusHint = "Servicios operativos según Actuator";
+    backendStatusLabel = "Operativo";
+    backendStatusHint = "Todos los servicios funcionan con normalidad";
     backendAccent = "primary";
     backendBadgeType = "success";
   } else if (actuatorQuery.data && !actuatorQuery.data.health.ok) {
     backendStatusLabel =
       actuatorQuery.data.health.status === 404
         ? "Deshabilitado"
-        : `HTTP ${actuatorQuery.data.health.status || "Error"}`;
-    backendStatusHint =
-      actuatorQuery.data.health.error ?? "Actuator no respondió OK";
+        : `Error ${actuatorQuery.data.health.status || ""}`.trim();
+    backendStatusHint = "El servidor no respondió correctamente";
     backendAccent = "tertiary";
     backendBadgeType = "warning";
   } else if (healthStatus) {
-    backendStatusLabel = healthStatus;
-    backendStatusHint = "Revisa los componentes de salud en Sistema";
+    backendStatusLabel = healthStatus === "DOWN" ? "Con fallas" : "Alerta";
+    backendStatusHint = "Revisa el diagnóstico detallado en Sistema";
     backendAccent = "tertiary";
     backendBadgeType = "danger";
   }
@@ -170,7 +169,7 @@ export function SuperadminOverviewView() {
           variant={row.systemRole === "SUPERADMIN" ? "primary" : "neutral"}
           size="sm"
         >
-          {row.systemRole}
+          {row.systemRole === "SUPERADMIN" ? "Superadministrador" : "Usuario"}
         </Badge>
       ),
     },
@@ -202,8 +201,8 @@ export function SuperadminOverviewView() {
             Consola de Superadministrador
           </h1>
           <p className="text-sm text-on-surface-variant mt-1 max-w-2xl">
-            Hola, {user.fullName}. Supervisa cuentas globales, planes SaaS,
-            restaurantes por identificador y salud del servidor NexoFood.
+            Hola, {user.fullName}. Supervisa cuentas de usuarios, planes de
+            suscripción, restaurantes y el estado del servicio de NexoFood.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -229,12 +228,12 @@ export function SuperadminOverviewView() {
               ? "…"
               : (usersQuery.data?.totalElements ?? 0)
           }
-          emptyHint="Cuentas globales registradas en Identity"
+          emptyHint="Cuentas registradas en la plataforma"
           icon="manage_accounts"
           accentColor="primary"
         />
         <KpiCard
-          label="Planes SaaS"
+          label="Planes de suscripción"
           value={
             plansQuery.isLoading
               ? "…"
@@ -251,12 +250,12 @@ export function SuperadminOverviewView() {
               ? "…"
               : (tenantsSummaryQuery.data?.totalElements ?? 0)
           }
-          emptyHint={`Tarifa SaaS: ${priceRangeDisplay}`}
+          emptyHint={`Tarifas: ${priceRangeDisplay}`}
           icon="storefront"
           accentColor="primary"
         />
         <KpiCard
-          label="Estado del backend"
+          label="Estado del servicio"
           value={backendStatusLabel}
           emptyHint={backendStatusHint}
           icon="monitoring"
@@ -265,7 +264,7 @@ export function SuperadminOverviewView() {
             actuatorQuery.isLoading
               ? undefined
               : healthStatus === "UP"
-                ? "Actuator"
+                ? "En línea"
                 : "Diagnóstico"
           }
           badgeType={backendBadgeType}
@@ -283,8 +282,8 @@ export function SuperadminOverviewView() {
               Inspección directa de restaurante
             </h2>
             <p className="text-sm text-on-surface-variant mt-0.5">
-              Consulta cualquier tenant mediante su slug público o UUID para
-              revisar estado, staff, pedidos y conexión Mercado Pago.
+              Consulta cualquier restaurante mediante su identificador web o ID
+              para revisar su estado y configuración.
             </p>
           </div>
           <Link
@@ -306,13 +305,13 @@ export function SuperadminOverviewView() {
               htmlFor={lookupInputId}
               className="block text-sm font-semibold text-on-surface mb-1"
             >
-              Slug o UUID del restaurante
+              Identificador o ID del restaurante
             </label>
             <p
               id={lookupHintId}
               className="text-xs text-on-surface-variant mb-1.5"
             >
-              Ejemplo: pizzeria-napoles o b1a2c3d4-e5f6-7890-abcd-ef1234567890
+              Ejemplo: pizzeria-napoles o el ID del restaurante
             </p>
             <input
               id={lookupInputId}
@@ -322,7 +321,7 @@ export function SuperadminOverviewView() {
                 setTenantQuery(e.target.value);
                 if (lookupError) setLookupError(null);
               }}
-              placeholder="Ingresa slug o UUID..."
+              placeholder="Ingresa el identificador o ID..."
               aria-describedby={lookupHintId}
               aria-invalid={Boolean(lookupError)}
               className="sa-input w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-low/50 px-3.5 py-2.5 text-on-surface placeholder:text-on-surface-variant/70 focus:border-primary focus:bg-surface-card focus:outline-none"
@@ -411,7 +410,7 @@ export function SuperadminOverviewView() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-lg font-bold text-on-surface">
-                Resumen de planes SaaS
+                Resumen de planes
               </h2>
               <p className="text-xs text-on-surface-variant">
                 Estado comercial y límites por plan.
@@ -430,7 +429,7 @@ export function SuperadminOverviewView() {
             <Alert variant="danger">
               {getApiErrorMessage(
                 plansQuery.error,
-                "No pudimos cargar los planes SaaS."
+                "No pudimos cargar los planes de suscripción."
               )}
             </Alert>
           ) : plansQuery.isLoading ? (
@@ -451,7 +450,7 @@ export function SuperadminOverviewView() {
           ) : plans.length === 0 ? (
             <div className="rounded-2xl border border-outline-variant/70 bg-surface-card p-6 text-center shadow-level-1 space-y-3">
               <p className="text-sm font-bold text-on-surface">
-                Aún no hay planes SaaS configurados
+                Aún no hay planes configurados
               </p>
               <p className="text-xs text-on-surface-variant">
                 Crea tu primer plan comercial para habilitar suscripciones.
@@ -461,7 +460,7 @@ export function SuperadminOverviewView() {
                 className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-on-primary"
               >
                 <Icon name="add" size={16} />
-                <span>Crear plan SaaS</span>
+                <span>Crear plan</span>
               </Link>
             </div>
           ) : (

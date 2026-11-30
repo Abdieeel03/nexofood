@@ -46,6 +46,9 @@ const TECHNICAL_MESSAGE_PATTERNS: RegExp[] = [
   /^fetch failed/i,
   /\b(unexpected token|json\.parse|syntaxerror|typeerror|referenceerror|nullpointerexception|sqlstate|jdbc)\b/i,
   /^api error:\s*\d+/i,
+  /\b(OrderStateMachine|StateMachine|PaymentGuard|CheckoutSnapshot|DataIntegrityViolationException|ConstraintViolationException|EntityNotFoundException|IllegalStateException|IllegalArgumentException|HttpMessageNotReadableException|MethodArgumentNotValidException|AccessDeniedException|AuthenticationException|OptimisticLockingFailureException|JpaSystemException|PSQLException|SQLException|SerializationException)\b/i,
+  /\b[A-Z][a-zA-Z0-9]+(?:Exception|Error|Controller|Service|Repository|DTO)\b/,
+  /\b(?:org\.springframework|java\.(?:lang|util|sql|time)|jakarta\.|com\.nexofood|hibernate\.|postgresql)\b/i,
 ];
 
 export function isTechnicalErrorMessage(message: string): boolean {
@@ -337,6 +340,10 @@ export function formatFriendlyApiMessage(
 
   if (status === 404) {
     return "No encontramos la información solicitada.";
+  }
+
+  if (status === 409) {
+    return "No pudimos completar esta acción ahora. Actualiza la página y vuelve a intentarlo.";
   }
 
   return fallback;

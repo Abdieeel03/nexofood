@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -19,6 +19,7 @@ import type {
   UserSystemRole,
 } from "@/schemas/common.schema";
 import type { OrderResponse } from "@/schemas/order.schema";
+import { AssignDriverModal } from "./AssignDriverModal";
 
 export interface OrdersTableViewProps {
   pageData?: PageResponse<OrderResponse>;
@@ -56,6 +57,9 @@ export function OrdersTableView({
   onSelectOrder,
   onTransitionStatus,
 }: OrdersTableViewProps) {
+  const [assignDriverOrder, setAssignDriverOrder] =
+    useState<OrderResponse | null>(null);
+
   if (isError) {
     return (
       <Alert
@@ -67,7 +71,7 @@ export function OrdersTableView({
           </Button>
         }
       >
-        {errorMessage || "Error al consultar las órdenes del restaurante."}
+        {errorMessage || "Error al consultar los pedidos del restaurante."}
       </Alert>
     );
   }
@@ -174,7 +178,17 @@ export function OrdersTableView({
                 variant="secondary"
                 size="sm"
                 disabled={isUpdating}
-                onClick={() => onTransitionStatus(order.id, primaryNext)}
+                onClick={() => {
+                  if (
+                    primaryNext === "EN_CAMINO" &&
+                    order.deliveryType === "DELIVERY" &&
+                    !order.deliveryStaffId
+                  ) {
+                    setAssignDriverOrder(order);
+                    return;
+                  }
+                  onTransitionStatus(order.id, primaryNext);
+                }}
               >
                 {NEXT_LABEL[primaryNext] ?? "Avanzar"}
               </Button>
@@ -218,6 +232,11 @@ export function OrdersTableView({
           onPageChange={onPageChange}
         />
       )}
+
+      <AssignDriverModal
+        order={assignDriverOrder}
+        onClose={() => setAssignDriverOrder(null)}
+      />
     </div>
   );
 }

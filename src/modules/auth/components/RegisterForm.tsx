@@ -4,18 +4,17 @@ import React, { useEffect, useId, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert } from "@/components/ui/Alert";
 import { LegalConsentNotice } from "@/components/legal/LegalLinks";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { registerAction } from "@/lib/auth-actions";
 import {
-  filterIntegerInput,
   filterPersonNameInput,
-  handleNumericKeyDown,
   withInputFilter,
 } from "@/lib/input-filters";
 import { storeKeys } from "@/modules/store/queries/keys";
@@ -47,6 +46,7 @@ export function RegisterForm() {
 
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormValues>({
@@ -187,34 +187,24 @@ export function RegisterForm() {
           >
             Teléfono{" "}
             <span className="font-normal text-on-surface-variant">
-              (opcional, máx. 9 dígitos)
+              (opcional)
             </span>
           </label>
-          <input
-            id={`${baseId}-phone`}
-            type="tel"
-            inputMode="numeric"
-            autoComplete="tel"
-            enterKeyHint="next"
-            maxLength={9}
-            placeholder="999888777"
-            aria-invalid={Boolean(errors.phone)}
-            aria-describedby={errors.phone ? `${baseId}-phone-err` : undefined}
-            onKeyDown={(e) => handleNumericKeyDown(e)}
-            {...withInputFilter(register("phone"), (v) =>
-              filterIntegerInput(v, { maxLength: 9 })
+          <Controller
+            control={control}
+            name="phone"
+            render={({ field, fieldState }) => (
+              <PhoneInput
+                id={`${baseId}-phone`}
+                name={field.name}
+                value={field.value ?? ""}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                placeholder="999888777"
+                error={fieldState.error?.message}
+              />
             )}
-            className={inputClass}
           />
-          {errors.phone && (
-            <p
-              id={`${baseId}-phone-err`}
-              className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-error"
-            >
-              <Icon name="error" size={14} />
-              <span>{errors.phone.message}</span>
-            </p>
-          )}
         </div>
 
         <div>

@@ -71,14 +71,14 @@ export const TUTORIAL_TOURS: TutorialTourDefinition[] = [
             step: "2°",
             label: "Configuración y Mercado Pago",
             detail:
-              "Define tu horario, cobertura de reparto en el mapa y conecta Mercado Pago OAuth.",
+              "Define tu horario, cobertura de reparto en el mapa y conecta tu cuenta de Mercado Pago.",
             href: "/dashboard/settings",
           },
           {
             step: "3°",
             label: "Equipo operativo",
             detail:
-              "Invita a tus administradores, cocineros (KDS) y repartidores (GPS).",
+              "Invita a tus administradores, cocineros (pantalla de cocina) y repartidores.",
             href: "/employees",
           },
           {
@@ -127,7 +127,7 @@ export const TUTORIAL_TOURS: TutorialTourDefinition[] = [
         id: "taxes",
         title: "1° Añade tu Impuesto (IGV 18% o Exonerado)",
         description:
-          "Comienza en la pestaña Impuestos registrando IGV (18.00% inclusivo o exclusivo) o Exonerado (0.00%) para que el checkout y tus métricas netas calculen impuestos con precisión.",
+          "Comienza en la pestaña Impuestos registrando IGV (18.00% inclusivo o exclusivo) o Exonerado (0.00%) para que el cobro en tienda y tus métricas netas calculen impuestos con precisión.",
         icon: "percent",
         anchorSelector: "#catalog-tab-taxes",
         bullets: [
@@ -139,22 +139,22 @@ export const TUTORIAL_TOURS: TutorialTourDefinition[] = [
         id: "categories",
         title: "2° Crea tus Categorías de Carta",
         description:
-          "Organiza tu menú en secciones claras (ej. Entradas, Fondos, Bebidas, Postres) y ordena su prioridad visual en el storefront.",
+          "Organiza tu menú en secciones claras (ej. Entradas, Fondos, Bebidas, Postres) y ordena su prioridad visual en tu carta digital.",
         icon: "category",
         anchorSelector: "#catalog-tab-categories",
         bullets: [
-          "Usa un orden numérico menor (0, 1, 2) para mostrar primero tus categorías estrella.",
+          "Usa los botones Subir y Bajar para mostrar primero tus categorías estrella.",
         ],
       },
       {
         id: "products",
         title: "3° Publica tus Productos",
         description:
-          "En Productos vincula cada plato con su categoría e impuesto, define precio base, stock disponible y costo unitario para medir tu utilidad bruta.",
+          "En Productos vincula cada plato con su categoría e impuesto y define su precio base; luego registra su stock y costo unitario en Inventario para medir tu utilidad bruta.",
         icon: "lunch_dining",
         anchorSelector: "#catalog-tab-products",
         bullets: [
-          "El campo Costo unitario (S/) alimenta los reportes de utilidad y margen en el Dashboard.",
+          "El costo unitario en Inventario alimenta los reportes de utilidad y margen en el Dashboard.",
           "Luego podrás añadir reglas promocionales por fecha u horario desde Precios y promos.",
         ],
       },
@@ -162,7 +162,7 @@ export const TUTORIAL_TOURS: TutorialTourDefinition[] = [
   },
   {
     id: "settings-tour",
-    title: "Configuración y Pagos del Storefront",
+    title: "Configuración y Pagos de la Tienda",
     routeMatchers: ["/dashboard/settings"],
     autoRoles: ["OWNER"],
     steps: [
@@ -170,7 +170,7 @@ export const TUTORIAL_TOURS: TutorialTourDefinition[] = [
         id: "style",
         title: "Personaliza la plantilla de tu tienda",
         description:
-          "Cambia entre los 4 diseños de storefront (Moderno, Minimalista, Corporativo y Clásico) y previsualiza tu carta antes o después de guardar.",
+          "Cambia entre los 4 diseños de carta digital (Moderno, Minimalista, Corporativo y Clásico) y previsualiza tu tienda antes o después de guardar.",
         icon: "palette",
         anchorSelector: "#storefront-style",
       },
@@ -178,18 +178,18 @@ export const TUTORIAL_TOURS: TutorialTourDefinition[] = [
         id: "hours",
         title: "Define horario automático y estado abierto",
         description:
-          "Configura apertura y cierre (openingTime / closingTime) para que NexoFood abra o cierre tu tienda automáticamente, o usa el interruptor manual isOpen.",
+          "Configura tu hora de apertura y cierre para que NexoFood abra o cierre tu tienda automáticamente, o usa el interruptor manual de tienda abierta.",
         icon: "schedule",
         anchorSelector: "#settings-schedule-section",
         bullets: [
-          "Si estás fuera del rango horario configurado, el servidor mantendrá la tienda cerrada hasta la apertura.",
+          "Si estás fuera del rango horario configurado, la tienda permanecerá cerrada hasta la hora de apertura.",
         ],
       },
       {
         id: "coverage-mp",
         title: "Cobertura en el mapa y Mercado Pago",
         description:
-          "Marca tu local en el mapa, ajusta el radio de reparto (deliveryRadiusKm) y conecta tu cuenta de Mercado Pago en la pestaña Pagos para cobrar en línea.",
+          "Marca tu local en el mapa, ajusta el radio de reparto en kilómetros y conecta tu cuenta de Mercado Pago en la pestaña Pagos para cobrar en línea.",
         icon: "location_on",
         anchorSelector: "#settings-coverage-section",
         actionLinks: [
@@ -265,7 +265,7 @@ export const TUTORIAL_TOURS: TutorialTourDefinition[] = [
           "Desde Pedidos supervisas las órdenes confirmadas, avanzas su flujo operativo y asignas un repartidor disponible cuando el pedido esté listo.",
         icon: "receipt_long",
         bullets: [
-          "Solo los pedidos pagados o confirmados entran a cocina (KDS).",
+          "Solo los pedidos pagados o confirmados entran a la pantalla de cocina.",
         ],
       },
       {
@@ -291,13 +291,13 @@ export const TUTORIAL_TOURS: TutorialTourDefinition[] = [
       },
       {
         id: "customers-tracking",
-        title: "Clientes y Tracking GPS en vivo",
+        title: "Clientes y Mapa de entregas en vivo",
         description:
           "Consulta el historial y puntos de lealtad de tus clientes o sigue en tiempo real cada entrega activa en el mapa.",
         icon: "location_on",
         actionLinks: [
           {
-            label: "Ir a Tracking Vivo",
+            label: "Ver Mapa en vivo",
             href: "/tracking",
             icon: "location_on",
             variant: "primary",
@@ -308,13 +308,13 @@ export const TUTORIAL_TOURS: TutorialTourDefinition[] = [
   },
   {
     id: "cook-kds-tour",
-    title: "Uso de la Pantalla de Cocina (KDS)",
+    title: "Uso de la Pantalla de Cocina",
     routeMatchers: ["/orders/kds"],
     autoRoles: ["COCINERO"],
     steps: [
       {
         id: "fifo-queue",
-        title: "Cola FIFO pagada (Por iniciar)",
+        title: "Pedidos por iniciar (orden de llegada)",
         description:
           "Las comandas confirmadas aparecen en orden de llegada (#1, #2, #3). Pulsa «Iniciar preparación» cuando comiences a cocinar el pedido.",
         icon: "pending_actions",
@@ -346,7 +346,7 @@ export const TUTORIAL_TOURS: TutorialTourDefinition[] = [
   },
   {
     id: "driver-deliveries-tour",
-    title: "Guía de Entregas y Ruta GPS",
+    title: "Guía de Entregas y Ubicación en vivo",
     routeMatchers: ["/orders/deliveries"],
     autoRoles: ["REPARTIDOR"],
     steps: [
@@ -362,19 +362,19 @@ export const TUTORIAL_TOURS: TutorialTourDefinition[] = [
         id: "start-route",
         title: "Iniciar ruta (En camino)",
         description:
-          "Al retirar el pedido del local, pulsa «Iniciar ruta (En camino)» para abrir el mapa de destino y habilitar la transmisión GPS.",
+          "Al retirar el pedido del local, pulsa «Iniciar ruta (En camino)» para abrir el mapa de destino y empezar a compartir tu ubicación en vivo.",
         icon: "directions",
         anchorSelector: "#deliveries-list-container",
       },
       {
         id: "gps-confirm",
-        title: "Telemetría GPS en vivo y Confirmar entrega",
+        title: "Ubicación en vivo y Confirmar entrega",
         description:
-          "Mantén activa la tarjeta de telemetría GPS durante el trayecto para compartir tu ubicación en vivo y pulsa «Confirmar entrega» al entregar al comensal.",
+          "Mantén activa la opción de ubicación en vivo durante el trayecto para que el restaurante y el cliente sigan la entrega, y pulsa «Confirmar entrega» al entregar el pedido.",
         icon: "my_location",
         anchorSelector: "#deliveries-list-container",
         bullets: [
-          "Confirmar la entrega detiene el seguimiento GPS y acredita puntos de lealtad al cliente.",
+          "Confirmar la entrega detiene la ubicación en vivo y acredita puntos de lealtad al cliente.",
         ],
       },
     ],

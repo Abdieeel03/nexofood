@@ -2,6 +2,7 @@
 
 import React, { useRef, useState } from "react";
 import { Alert, Button, Icon } from "@/components/ui";
+import { TENANT_STAFF_ROLE_META } from "@/lib/order-state-machine";
 import {
   canManageCatalog,
   canViewCatalog,
@@ -198,14 +199,25 @@ export const CatalogManager: React.FC = () => {
             .
           </p>
         </div>
+
+        <Button
+          href="/inventory"
+          variant="outline"
+          size="md"
+          icon="inventory_2"
+          iconPosition="left"
+        >
+          Gestionar inventario
+        </Button>
       </div>
 
       {!canEdit && (
         <Alert variant="info" title="Vista de solo lectura">
-          Tu rol actual ({activeRole ?? "Staff"}) permite consultar el catálogo,
-          precios y stock disponible, pero solo los roles{" "}
-          <strong>OWNER</strong> o <strong>ADMIN</strong> pueden crear o editar
-          registros.
+          Tu rol actual (
+          {activeRole ? TENANT_STAFF_ROLE_META[activeRole].label : "Personal"})
+          permite consultar el catálogo, precios y stock disponible, pero solo
+          los roles <strong>Propietario</strong> o{" "}
+          <strong>Administrador</strong> pueden crear o editar registros.
         </Alert>
       )}
 

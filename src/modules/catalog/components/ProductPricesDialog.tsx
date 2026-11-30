@@ -387,6 +387,23 @@ const ProductPricesInner: React.FC<ProductPricesInnerProps> = ({
             const isOvernight =
               Boolean(rule.startTime && rule.endTime) &&
               (rule.startTime ?? "") > (rule.endTime ?? "");
+            const fallbackRuleDiscount =
+              !rule.isBase &&
+              currentProduct.basePrice > 0 &&
+              rule.price > 0 &&
+              rule.price < currentProduct.basePrice
+                ? Math.round(
+                    ((currentProduct.basePrice - rule.price) /
+                      currentProduct.basePrice) *
+                      100
+                  )
+                : null;
+            const effectiveRuleDiscount =
+              rule.discountPercentage !== null && rule.discountPercentage > 0
+                ? Math.round(rule.discountPercentage)
+                : fallbackRuleDiscount && fallbackRuleDiscount > 0
+                  ? fallbackRuleDiscount
+                  : null;
 
             return (
               <li
@@ -407,10 +424,10 @@ const ProductPricesInner: React.FC<ProductPricesInnerProps> = ({
                         Promoción
                       </Badge>
                     )}
-                    {rule.discountPercentage !== null &&
-                      rule.discountPercentage > 0 && (
+                    {effectiveRuleDiscount !== null &&
+                      effectiveRuleDiscount > 0 && (
                         <Badge variant="info" size="sm">
-                          -{rule.discountPercentage.toFixed(0)}%
+                          -{effectiveRuleDiscount}% OFF
                         </Badge>
                       )}
                     <Badge
@@ -587,8 +604,38 @@ const PriceRuleForm: React.FC<PriceRuleFormProps> = ({
   const startTimeVal = useWatch({ control, name: "startTime" }) ?? "";
   const endTimeVal = useWatch({ control, name: "endTime" }) ?? "";
   const isBaseVal = useWatch({ control, name: "isBase" }) ?? false;
+  const watchedPrice = useWatch({ control, name: "price" });
   const isOvernightRange =
     Boolean(startTimeVal && endTimeVal) && startTimeVal > endTimeVal;
+
+  const basePrice = product.basePrice;
+  const hasValidDiscountPrice =
+    !isBaseVal &&
+    basePrice > 0 &&
+    typeof watchedPrice === "number" &&
+    Number.isFinite(watchedPrice) &&
+    watchedPrice > 0 &&
+    watchedPrice < basePrice;
+
+  const autoDiscountPct = hasValidDiscountPrice
+    ? Math.round(((basePrice - watchedPrice) / basePrice) * 100)
+    : null;
+
+  const unitSavings = hasValidDiscountPrice ? basePrice - watchedPrice : 0;
+
+  useEffect(() => {
+    if (isBaseVal) {
+      setValue("discountPercentage", "", { shouldValidate: true });
+      return;
+    }
+    if (autoDiscountPct !== null && autoDiscountPct > 0) {
+      setValue("discountPercentage", String(autoDiscountPct), {
+        shouldValidate: true,
+      });
+    } else {
+      setValue("discountPercentage", "", { shouldValidate: true });
+    }
+  }, [isBaseVal, autoDiscountPct, setValue]);
 
   const toggleDay = (dayValue: number) => {
     const exists = selectedDays.includes(dayValue);
@@ -603,10 +650,22 @@ const PriceRuleForm: React.FC<PriceRuleFormProps> = ({
   const onSubmit = async (values: PriceFormValues) => {
     setServerError(null);
 
-    const parsedDiscount =
-      values.discountPercentage && values.discountPercentage.trim().length > 0
-        ? Number(values.discountPercentage.trim())
+    const computedSubmitDiscount =
+      !values.isBase &&
+      basePrice > 0 &&
+      values.price > 0 &&
+      values.price < basePrice
+        ? Math.round(((basePrice - values.price) / basePrice) * 100)
         : null;
+
+    const parsedDiscount = values.isBase
+      ? null
+      : computedSubmitDiscount !== null && computedSubmitDiscount > 0
+        ? computedSubmitDiscount
+        : values.discountPercentage &&
+            values.discountPercentage.trim().length > 0
+          ? Number(values.discountPercentage.trim())
+          : null;
 
     const payload: ProductPriceRequest = {
       name: values.name.trim(),
@@ -694,7 +753,7 @@ const PriceRuleForm: React.FC<PriceRuleFormProps> = ({
       </div>
 
       {serverError && (
-        <Alert variant="danger" title="Conflicto o validación en servidor">
+        <Alert variant="danger" title="No se pudo guardar la regla">
           {serverError}
         </Alert>
       )}
@@ -749,29 +808,55 @@ const PriceRuleForm: React.FC<PriceRuleFormProps> = ({
 
           <CatalogFormField
             id={`${formId}-discount`}
-            label="Descuento % (opc.)"
+            label="Descuento % (auto)"
             error={errors.discountPercentage?.message}
+            helperText={
+              isBaseVal
+                ? "No aplica para el precio base."
+                : `Se calcula sobre ${formatCurrencyPEN(basePrice)}.`
+            }
           >
             <input
               id={`${formId}-discount`}
               type="text"
-              inputMode="decimal"
-              placeholder="Ej. 20"
-              className={`${inputClassName(Boolean(errors.discountPercentage))} tabular-nums`}
-              onKeyDown={(e) => handleNumericKeyDown(e, { allowDecimal: true })}
+              readOnly
+              tabIndex={-1}
+              placeholder="Automático"
+              className={`${inputClassName(Boolean(errors.discountPercentage))} tabular-nums bg-surface-container-low text-on-surface-variant cursor-default`}
               {...getFieldAriaProps(
                 `${formId}-discount`,
                 errors.discountPercentage?.message,
-                false
+                true
               )}
-              {...withInputFilter(
-                register("discountPercentage"),
-                filterDecimalInput
-              )}
+              {...register("discountPercentage")}
             />
           </CatalogFormField>
         </div>
       </div>
+
+      {!isBaseVal && autoDiscountPct !== null && autoDiscountPct > 0 && (
+        <div className="rounded-xl border border-secondary-container/45 bg-tangerine-subtle/75 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <span className="inline-flex items-center gap-1 rounded-full bg-secondary-container px-3 py-1 text-xs font-extrabold text-on-secondary shadow-level-1">
+              <Icon name="local_offer" size={14} />
+              ¡Ahorra {autoDiscountPct}%!
+            </span>
+            <span className="text-xs font-semibold text-on-secondary-fixed-variant">
+              Vista previa en tienda: de{" "}
+              <span className="line-through tabular-nums">
+                {formatCurrencyPEN(basePrice)}
+              </span>{" "}
+              a{" "}
+              <strong className="tabular-nums">
+                {formatCurrencyPEN(watchedPrice)}
+              </strong>
+            </span>
+          </div>
+          <span className="text-xs font-extrabold text-primary tabular-nums">
+            Ahorro cliente: {formatCurrencyPEN(unitSavings)}
+          </span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <CatalogFormField

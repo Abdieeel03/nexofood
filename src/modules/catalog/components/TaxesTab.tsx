@@ -241,23 +241,23 @@ export const TaxesTab: React.FC<TaxesTabProps> = ({ tenantId, canEdit }) => {
         <ul className="list-disc pl-5 space-y-1 text-xs sm:text-sm">
           <li>
             <strong>Inclusivo (ej. IGV 18% en Perú):</strong> el impuesto ya
-            viene dentro del precio de venta (
-            <code className="break-all sm:break-normal">
-              precioBase = precioVenta / (1 + tasa / 100)
-            </code>
+            está incluido dentro del precio de venta (
+            <span className="font-medium text-on-surface">
+              precio base = precio de venta ÷ (1 + tasa / 100)
+            </span>
             ).
           </li>
           <li>
             <strong>Exclusivo:</strong> la tasa se calcula sobre el precio base
-            y se suma al total (
-            <code className="break-all sm:break-normal">
-              impuesto = precioBase × tasa / 100
-            </code>
+            y se suma al total del pedido (
+            <span className="font-medium text-on-surface">
+              impuesto = precio base × tasa / 100
+            </span>
             ).
           </li>
           <li>
             <strong>Sin impuesto o inactivo:</strong> el producto se considera
-            exento (<code>0.00%</code>).
+            exento (0.00%).
           </li>
         </ul>
       </Alert>
@@ -332,7 +332,7 @@ export const TaxesTab: React.FC<TaxesTabProps> = ({ tenantId, canEdit }) => {
                 <strong className="text-on-surface">
                   {deleteTarget?.name}
                 </strong>
-                ? Si está asociado a productos u órdenes históricas, deberás
+                ? Si está asociado a productos o pedidos históricos, deberás
                 desactivarlo en su lugar.
               </p>
             }

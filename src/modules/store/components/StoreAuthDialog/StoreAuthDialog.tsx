@@ -2,13 +2,14 @@
 
 import { LegalConsentNotice } from "@/components/legal/LegalLinks";
 import React, { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { cleanPayload } from "@/schemas/common.schema";
 import {
   storeLoginRequestSchema,
@@ -18,9 +19,7 @@ import {
 } from "@/schemas/tenant.schema";
 import { storeLoginAction, storeRegisterAction } from "@/lib/auth-actions";
 import {
-  filterIntegerInput,
   filterPersonNameInput,
-  handleNumericKeyDown,
   withInputFilter,
 } from "@/lib/input-filters";
 import { useStoreUi, type StoreAuthTab } from "@/stores/store-ui.store";
@@ -449,40 +448,24 @@ const StoreAuthDialogContent: React.FC<StoreAuthDialogContentProps> = ({
             <label htmlFor="store-register-phone" className={labelClass}>
               Teléfono{" "}
               <span className="font-normal text-on-surface-variant">
-                (opcional, máx. 9 dígitos)
+                (opcional)
               </span>
             </label>
-            <input
-              id="store-register-phone"
-              type="tel"
-              inputMode="numeric"
-              autoComplete="tel"
-              enterKeyHint="next"
-              maxLength={9}
-              aria-invalid={
-                Boolean(registerForm.formState.errors.phone) || undefined
-              }
-              aria-describedby={
-                registerForm.formState.errors.phone
-                  ? "store-register-phone-error"
-                  : undefined
-              }
-              placeholder="999888777"
-              className={inputClass}
-              onKeyDown={(e) => handleNumericKeyDown(e)}
-              {...withInputFilter(registerForm.register("phone"), (v) =>
-                filterIntegerInput(v, { maxLength: 9 })
+            <Controller
+              control={registerForm.control}
+              name="phone"
+              render={({ field, fieldState }) => (
+                <PhoneInput
+                  id="store-register-phone"
+                  name={field.name}
+                  value={field.value ?? ""}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  placeholder="999888777"
+                  error={fieldState.error?.message}
+                />
               )}
             />
-            {registerForm.formState.errors.phone && (
-              <p
-                id="store-register-phone-error"
-                role="alert"
-                className="mt-1 text-xs font-semibold text-error"
-              >
-                {registerForm.formState.errors.phone.message}
-              </p>
-            )}
           </div>
 
           <div>

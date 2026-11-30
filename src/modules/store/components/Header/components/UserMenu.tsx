@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { getInitials } from "@/lib/format";
+import { buildStoreHref } from "@/lib/store-url";
 import type { UserProfileResponse } from "@/schemas/auth.schema";
 
 interface UserMenuProps {
@@ -85,7 +86,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
           <div className="p-1.5 flex flex-col gap-0.5">
             {activeSlug && (
               <Link
-                href={`/store/${encodeURIComponent(activeSlug)}/orders`}
+                href={buildStoreHref(activeSlug, "/orders")}
                 role="menuitem"
                 onClick={() => setIsOpen(false)}
                 className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-on-surface hover:bg-mint-subtle hover:text-primary transition-colors"
@@ -97,9 +98,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
 
             <Link
               href={
-                activeSlug
-                  ? `/store/${encodeURIComponent(activeSlug)}/account`
-                  : "/account"
+                activeSlug ? buildStoreHref(activeSlug, "/account") : "/account"
               }
               role="menuitem"
               onClick={() => setIsOpen(false)}
@@ -109,8 +108,20 @@ export const UserMenu: React.FC<UserMenuProps> = ({
               <span>Mi cuenta</span>
             </Link>
 
-            {(user.staffMemberships.length > 0 ||
-              user.systemRole === "SUPERADMIN") && (
+            {user.systemRole === "SUPERADMIN" &&
+              user.staffMemberships.length === 0 && (
+                <Link
+                  href="/superadmin"
+                  role="menuitem"
+                  onClick={() => setIsOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-on-surface hover:bg-mint-subtle hover:text-primary transition-colors"
+                >
+                  <Icon name="shield_person" size={18} className="text-primary" />
+                  <span>Panel Superadmin</span>
+                </Link>
+              )}
+
+            {user.staffMemberships.length > 0 && (
               <Link
                 href="/dashboard"
                 role="menuitem"
@@ -118,7 +129,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
                 className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-sm font-semibold text-on-surface hover:bg-mint-subtle hover:text-primary transition-colors"
               >
                 <Icon name="storefront" size={18} className="text-primary" />
-                <span>Panel SaaS</span>
+                <span>Panel del restaurante</span>
               </Link>
             )}
           </div>

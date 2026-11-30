@@ -150,7 +150,7 @@ export function CustomersDirectory({
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-on-surface">
-            Clientes de la Tienda (CRM)
+            Clientes del restaurante
           </h1>
           <p className="mt-1 text-sm text-on-surface-variant flex items-center gap-2">
             <Icon name="loyalty" size={16} className="text-primary" />
@@ -272,7 +272,7 @@ export function CustomersDirectory({
             keyExtractor={(c) => c.id}
             isLoading={customersQuery.isLoading}
             emptyTitle="Aún no hay clientes registrados"
-            emptyDescription="Cuando los comensales se registren o completen pedidos en tu storefront aparecerán aquí."
+            emptyDescription="Cuando los comensales se registren o completen pedidos en tu tienda en línea aparecerán aquí."
             emptyIcon="group"
           />
 

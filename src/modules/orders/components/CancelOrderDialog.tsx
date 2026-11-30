@@ -64,7 +64,7 @@ export function CancelOrderDialog({
         <div className="space-y-4">
           <Alert variant="warning" title="Reembolso y reposición automática">
             Al cancelar el pedido <strong>{order.orderNumber}</strong> (
-            {formatCurrencyPEN(order.total)}), el servidor ejecutará el{" "}
+            {formatCurrencyPEN(order.total)}), el sistema procesará el{" "}
             <strong>reembolso automático en Mercado Pago</strong>, restaurará el{" "}
             <strong>stock de los productos</strong> y cerrará el seguimiento.
           </Alert>

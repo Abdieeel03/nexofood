@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { getApiErrorMessage } from "@/lib/api-client";
 import { formatCurrencyPEN, formatScheduleRange } from "@/lib/format";
+import { buildStoreHref } from "@/lib/store-url";
 import type { CartItemResponse } from "@/schemas/cart.schema";
 import { useStoreUi } from "@/stores/store-ui.store";
 import { useActiveStoreSlug } from "../../hooks/use-active-store-slug";
@@ -225,7 +226,7 @@ const CartDrawerBody: React.FC<CartDrawerBodyProps> = ({
           tu pedido.
         </p>
         <Link
-          href={`/store/${encodeURIComponent(slug)}`}
+          href={buildStoreHref(slug)}
           onClick={onClose}
           className="mt-2 inline-flex items-center justify-center px-4 py-2.5 rounded-xl border border-outline-variant text-sm font-bold text-on-surface hover:border-primary hover:text-primary transition-colors"
         >

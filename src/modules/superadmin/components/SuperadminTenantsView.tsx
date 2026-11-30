@@ -2,8 +2,6 @@
 
 import React, { useId, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { Alert } from "@/components/ui/Alert";
@@ -32,6 +30,7 @@ import {
   UUID_REGEX,
   type PageResponse,
 } from "@/schemas/common.schema";
+import { buildStoreDisplayUrl, buildStoreHref } from "@/lib/store-url";
 import { orderResponseSchema, type OrderResponse } from "@/schemas/order.schema";
 import {
   mercadoPagoStatusResponseSchema,
@@ -44,10 +43,8 @@ import {
   type TenantResponse,
 } from "@/schemas/tenant.schema";
 import { useSuperadmin } from "../context/SuperadminContext";
-import { SuperadminTabs } from "./SuperadminTabs";
 
 const RECENT_TENANTS_KEY = "nexofood_superadmin_recent_tenants";
-const ACTIVE_TENANT_STORAGE_KEY = "nexofood_active_tenant_id";
 
 interface RecentTenantEntry {
   id: string;
@@ -150,7 +147,6 @@ export interface SuperadminTenantsViewProps {
 export function SuperadminTenantsView({
   initialQuery = "",
 }: SuperadminTenantsViewProps) {
-  const router = useRouter();
   const queryClient = useQueryClient();
   const baseId = useId();
   const { user } = useSuperadmin();
@@ -174,7 +170,6 @@ export function SuperadminTenantsView({
     getRecentTenantsSnapshot,
     getRecentTenantsServerSnapshot
   );
-  const [selectedTab, setSelectedTab] = useState<TenantSubTab>("overview");
   const [copiedId, setCopiedId] = useState(false);
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
   const [feedback, setFeedback] = useState<{
@@ -323,27 +318,13 @@ export function SuperadminTenantsView({
     const trimmed = inputValue.trim();
     if (!trimmed) return;
     setFeedback(null);
-    setSelectedTab("overview");
     setActiveLookup(trimmed);
   };
 
   const handleQuickInspect = (target: string) => {
     setFeedback(null);
     setInputValue(target);
-    setSelectedTab("overview");
     setActiveLookup(target);
-  };
-
-  const handleOpenInBackoffice = () => {
-    if (!tenant) return;
-    if (typeof window !== "undefined") {
-      try {
-        window.sessionStorage.setItem(ACTIVE_TENANT_STORAGE_KEY, tenant.id);
-      } catch {
-        // Ignore storage errors
-      }
-    }
-    router.push("/dashboard");
   };
 
   const handleCopyUuid = async (id: string) => {
@@ -464,10 +445,6 @@ export function SuperadminTenantsView({
   ];
 
   const getTabDomId = (tabId: TenantSubTab) => `${baseId}-tenant-tab-${tabId}`;
-  const mpStatus = mpStatusQuery.data;
-  const membersList = membersQuery.data ?? [];
-  const invitationsList = invitationsQuery.data ?? [];
-  const ordersPage = ordersQuery.data;
   const adminTenantsPage = adminTenantsQuery.data;
 
   const invitationColumns: DataTableColumn<TenantMemberResponse>[] = [
@@ -527,7 +504,7 @@ export function SuperadminTenantsView({
         <div className="min-w-0">
           <p className="font-bold text-on-surface truncate">{row.name}</p>
           <p className="text-xs font-mono text-primary truncate">
-            /store/{row.slug}
+            {buildStoreDisplayUrl(row.slug)}
           </p>
         </div>
       ),
@@ -596,13 +573,15 @@ export function SuperadminTenantsView({
           >
             Inspeccionar
           </Button>
-          <Link
-            href={`/store/${encodeURIComponent(row.slug)}`}
+          <a
+            href={buildStoreHref(row.slug)}
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex items-center gap-1 rounded-lg border border-outline-variant bg-surface-card px-2.5 py-1.5 text-xs font-semibold text-on-surface hover:border-primary hover:text-primary transition-colors"
           >
             <Icon name="storefront" size={14} />
             <span>Tienda</span>
-          </Link>
+          </a>
         </div>
       ),
     },
@@ -612,13 +591,12 @@ export function SuperadminTenantsView({
     <div className="space-y-6">
       <header className="space-y-1">
         <h1 className="text-2xl font-extrabold text-on-surface tracking-tight">
-          Restaurantes y Tenants
+          Restaurantes
         </h1>
         <p className="text-sm text-on-surface-variant max-w-3xl">
-          Supervisa el directorio global de restaurantes registrados en la
-          plataforma (`GET /api/v1/admin/tenants`), filtra por estado activo o
-          horario abierto/cerrado e inspecciona el expediente completo de
-          cualquier tenant.
+          Supervisa el directorio general de restaurantes registrados en la
+          plataforma, filtra por estado operativo u horario de atención y
+          consulta la ficha completa de cada restaurante.
         </p>
       </header>
 
@@ -670,7 +648,7 @@ export function SuperadminTenantsView({
               htmlFor={`${baseId}-dir-search`}
               className="block text-xs font-bold text-on-surface-variant mb-1"
             >
-              Buscar por nombre o slug
+              Buscar por nombre o identificador web
             </label>
             <input
               id={`${baseId}-dir-search`}
@@ -687,7 +665,7 @@ export function SuperadminTenantsView({
               htmlFor={`${baseId}-dir-active`}
               className="block text-xs font-bold text-on-surface-variant mb-1"
             >
-              Estado operativo (isActive)
+              Estado operativo
             </label>
             <select
               id={`${baseId}-dir-active`}
@@ -709,7 +687,7 @@ export function SuperadminTenantsView({
               htmlFor={`${baseId}-dir-open`}
               className="block text-xs font-bold text-on-surface-variant mb-1"
             >
-              Atención ahora (isOpen)
+              Atención ahora
             </label>
             <select
               id={`${baseId}-dir-open`}
@@ -804,15 +782,15 @@ export function SuperadminTenantsView({
               htmlFor={`${baseId}-lookup`}
               className="block text-sm font-semibold text-on-surface mb-1"
             >
-              Slug o UUID del restaurante <span aria-hidden="true">*</span>
+              Identificador web o ID del restaurante{" "}
+              <span aria-hidden="true">*</span>
             </label>
             <span
               id={`${baseId}-lookup-hint`}
               className="block text-xs text-on-surface-variant mb-1.5"
             >
-              Detecta automáticamente si ingresas un UUID (ej.{" "}
-              <code className="font-mono">e1a2c3d4-...</code>) o un slug
-              público (ej. <code className="font-mono">burger-bros</code>).
+              Puedes buscar usando el ID del restaurante o su identificador en
+              el enlace (ej. burger-bros).
             </span>
             <input
               id={`${baseId}-lookup`}
@@ -820,7 +798,7 @@ export function SuperadminTenantsView({
               required
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
-              placeholder="Ej. pizzeria-napoles o UUID..."
+              placeholder="Ej. pizzeria-napoles o ID..."
               aria-describedby={`${baseId}-lookup-hint`}
               className="sa-input w-full min-h-[44px] rounded-xl border border-outline-variant bg-surface-container-low/50 px-3.5 py-2.5 text-on-surface placeholder:text-on-surface-variant/70 focus:border-primary focus:bg-surface-card focus:outline-none"
             />
@@ -894,8 +872,8 @@ export function SuperadminTenantsView({
             Selecciona o busca un restaurante
           </h2>
           <p className="text-sm text-on-surface-variant max-w-md mx-auto">
-            La API v1 no expone un listado público de tenants; ingresa el slug o
-            UUID de un restaurante para abrir su expediente completo.
+            Ingresa el identificador web o ID de un restaurante, o selecciónalo
+            en el directorio superior, para ver su ficha completa.
           </p>
         </div>
       ) : tenantQuery.isLoading ? (
@@ -989,14 +967,14 @@ export function SuperadminTenantsView({
                       size="sm"
                     >
                       {tenant.isMpConnected
-                        ? "MP Conectado"
+                        ? "Mercado Pago conectado"
                         : "Sin Mercado Pago"}
                     </Badge>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-on-surface-variant">
                     <span className="font-mono font-semibold text-primary">
-                      /store/{tenant.slug}
+                      {buildStoreDisplayUrl(tenant.slug)}
                     </span>
                     <span aria-hidden="true">·</span>
                     <button
@@ -1026,65 +1004,20 @@ export function SuperadminTenantsView({
                   {tenant.isActive ? "Pausar restaurante" : "Activar restaurante"}
                 </Button>
 
-                <Button
-                  type="button"
-                  variant="primary"
-                  size="sm"
-                  icon="dashboard"
-                  iconPosition="left"
-                  onClick={handleOpenInBackoffice}
-                >
-                  Abrir en Backoffice
-                </Button>
-
-                <Link
-                  href={`/store/${encodeURIComponent(tenant.slug)}`}
+                <a
+                  href={buildStoreHref(tenant.slug)}
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-surface-card px-3.5 py-2 text-xs font-semibold text-on-surface hover:border-primary hover:text-primary transition-colors min-h-[36px]"
                 >
                   <Icon name="storefront" size={16} className="text-primary" />
-                  <span>Ver Storefront</span>
-                </Link>
+                  <span>Ver tienda en línea</span>
+                </a>
               </div>
             </div>
 
-            <SuperadminTabs<TenantSubTab>
-              ariaLabel="Secciones del expediente del restaurante"
-              selectedId={selectedTab}
-              onSelect={setSelectedTab}
-              getTabDomId={getTabDomId}
-              tabs={[
-                { id: "overview", label: "Resumen" },
-                {
-                  id: "members",
-                  label: "Equipo",
-                  count: membersQuery.isLoading ? undefined : membersList.length,
-                },
-                {
-                  id: "invitations",
-                  label: "Invitaciones",
-                  count: invitationsQuery.isLoading
-                    ? undefined
-                    : invitationsList.length,
-                },
-                {
-                  id: "orders",
-                  label: "Pedidos recientes",
-                  count: ordersQuery.isLoading
-                    ? undefined
-                    : ordersPage?.totalElements,
-                },
-                { id: "mercadopago", label: "Mercado Pago" },
-              ]}
-            />
-
-            {/* Panel Resumen */}
-            <div
-              role="tabpanel"
-              aria-labelledby={getTabDomId("overview")}
-              hidden={selectedTab !== "overview"}
-              tabIndex={selectedTab === "overview" ? 0 : undefined}
-              className="focus:outline-none"
-            >
+            {/* Resumen */}
+            <div>
               <dl className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 text-sm">
                 <div className="rounded-xl border border-outline-variant/60 p-4">
                   <dt className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
@@ -1113,17 +1046,17 @@ export function SuperadminTenantsView({
                 </div>
                 <div className="rounded-xl border border-outline-variant/60 p-4">
                   <dt className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                    Coordenadas WGS84
+                    Ubicación geográfica
                   </dt>
                   <dd className="mt-1 font-mono text-xs text-on-surface tabular-nums">
                     {tenant.latitude !== null && tenant.longitude !== null
                       ? `${tenant.latitude.toFixed(6)}, ${tenant.longitude.toFixed(6)}`
-                      : "Sin georreferenciación"}
+                      : "Sin ubicación registrada"}
                   </dd>
                 </div>
                 <div className="rounded-xl border border-outline-variant/60 p-4">
                   <dt className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                    UUID Propietario (Owner)
+                    ID del propietario
                   </dt>
                   <dd className="mt-1 font-mono text-xs text-on-surface break-all tabular-nums">
                     {tenant.ownerId}
@@ -1131,7 +1064,7 @@ export function SuperadminTenantsView({
                 </div>
                 <div className="rounded-xl border border-outline-variant/60 p-4">
                   <dt className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                    UUID Suscripción vinculada
+                    ID de suscripción vinculada
                   </dt>
                   <dd className="mt-1 font-mono text-xs text-on-surface break-all tabular-nums">
                     {tenant.subscriptionId || "Sin suscripción vinculada"}
@@ -1139,7 +1072,7 @@ export function SuperadminTenantsView({
                 </div>
                 <div className="rounded-xl border border-outline-variant/60 p-4">
                   <dt className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                    Horario y estado (isOpen)
+                    Horario y estado actual
                   </dt>
                   <dd className="mt-1 font-semibold text-on-surface tabular-nums">
                     {formatScheduleRange(
@@ -1168,183 +1101,6 @@ export function SuperadminTenantsView({
               </dl>
             </div>
 
-            {/* Panel Equipo */}
-            <div
-              role="tabpanel"
-              aria-labelledby={getTabDomId("members")}
-              hidden={selectedTab !== "members"}
-            >
-              {membersQuery.isError ? (
-                <Alert variant="danger">
-                  {getApiErrorMessage(
-                    membersQuery.error,
-                    "No pudimos consultar el equipo del restaurante."
-                  )}
-                </Alert>
-              ) : (
-                <DataTable
-                  caption={`Integrantes de staff de ${tenant.name}`}
-                  columns={memberColumns}
-                  data={membersList}
-                  keyExtractor={(row) => row.id}
-                  isLoading={membersQuery.isLoading}
-                  emptyTitle="Sin integrantes registrados"
-                  emptyDescription="Este restaurante todavía no tiene miembros asignados."
-                  emptyIcon="badge"
-                />
-              )}
-            </div>
-
-            {/* Panel Invitaciones */}
-            <div
-              role="tabpanel"
-              aria-labelledby={getTabDomId("invitations")}
-              hidden={selectedTab !== "invitations"}
-            >
-              {invitationsQuery.isError ? (
-                <Alert variant="danger">
-                  {getApiErrorMessage(
-                    invitationsQuery.error,
-                    "No pudimos consultar las invitaciones del restaurante."
-                  )}
-                </Alert>
-              ) : (
-                <DataTable
-                  caption={`Invitaciones enviadas por ${tenant.name}`}
-                  columns={invitationColumns}
-                  data={invitationsList}
-                  keyExtractor={(row) => row.id}
-                  isLoading={invitationsQuery.isLoading}
-                  emptyTitle="Sin invitaciones registradas"
-                  emptyDescription="Este restaurante no ha enviado invitaciones por correo."
-                  emptyIcon="mail"
-                />
-              )}
-            </div>
-
-            {/* Panel Pedidos recientes */}
-            <div
-              role="tabpanel"
-              aria-labelledby={getTabDomId("orders")}
-              hidden={selectedTab !== "orders"}
-              className="space-y-3"
-            >
-              {ordersQuery.isError ? (
-                <Alert variant="danger">
-                  {getApiErrorMessage(
-                    ordersQuery.error,
-                    "No pudimos cargar los pedidos del restaurante."
-                  )}
-                </Alert>
-              ) : (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-on-surface-variant">
-                    <span className="tabular-nums">
-                      Total histórico:{" "}
-                      <strong className="text-on-surface">
-                        {ordersPage?.totalElements ?? 0}
-                      </strong>{" "}
-                      pedidos
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleOpenInBackoffice}
-                      className="font-bold text-primary hover:underline cursor-pointer"
-                    >
-                      Gestionar todos en Backoffice →
-                    </button>
-                  </div>
-                  <DataTable
-                    caption={`Últimos 5 pedidos de ${tenant.name}`}
-                    columns={orderColumns}
-                    data={ordersPage?.content ?? []}
-                    keyExtractor={(row) => row.id}
-                    isLoading={ordersQuery.isLoading}
-                    emptyTitle="Sin pedidos registrados"
-                    emptyDescription="Este restaurante aún no registra pedidos."
-                    emptyIcon="receipt_long"
-                  />
-                </>
-              )}
-            </div>
-
-            {/* Panel Mercado Pago */}
-            <div
-              role="tabpanel"
-              aria-labelledby={getTabDomId("mercadopago")}
-              hidden={selectedTab !== "mercadopago"}
-              tabIndex={selectedTab === "mercadopago" ? 0 : undefined}
-              className="focus:outline-none"
-            >
-              {mpStatusQuery.isError ? (
-                <Alert variant="danger">
-                  {getApiErrorMessage(
-                    mpStatusQuery.error,
-                    "No pudimos verificar el estado OAuth de Mercado Pago."
-                  )}
-                </Alert>
-              ) : mpStatusQuery.isLoading ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 animate-pulse">
-                  <div className="h-20 rounded-xl bg-surface-container-high" />
-                  <div className="h-20 rounded-xl bg-surface-container-high" />
-                </div>
-              ) : (
-                <dl className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                  <div className="rounded-xl border border-outline-variant/60 p-4">
-                    <dt className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                      Conexión OAuth 2.0
-                    </dt>
-                    <dd className="mt-1.5 flex items-center gap-2">
-                      <Badge
-                        variant={mpStatus?.connected ? "success" : "warning"}
-                        dot
-                        size="sm"
-                      >
-                        {mpStatus?.connected ? "Conectado" : "No conectado"}
-                      </Badge>
-                      <Badge
-                        variant={
-                          tenant.onlinePaymentsEnabled ? "info" : "neutral"
-                        }
-                        size="sm"
-                      >
-                        {tenant.onlinePaymentsEnabled
-                          ? "Checkout Pro habilitado"
-                          : "Pagos online deshabilitados"}
-                      </Badge>
-                    </dd>
-                  </div>
-                  <div className="rounded-xl border border-outline-variant/60 p-4">
-                    <dt className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                      ID de vendedor Mercado Pago
-                    </dt>
-                    <dd className="mt-1 font-mono text-xs text-on-surface tabular-nums">
-                      {mpStatus?.mpUserId || tenant.mpUserId || "No vinculado"}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl border border-outline-variant/60 p-4">
-                    <dt className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                      Fecha de vinculación
-                    </dt>
-                    <dd className="mt-1 text-on-surface tabular-nums">
-                      {formatDateTime(
-                        mpStatus?.connectedAt ?? tenant.mpConnectedAt
-                      )}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl border border-outline-variant/60 p-4">
-                    <dt className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                      Expiración estimada del token
-                    </dt>
-                    <dd className="mt-1 text-on-surface tabular-nums">
-                      {formatDateTime(
-                        mpStatus?.tokenExpiresAt ?? tenant.mpTokenExpiresAt
-                      )}
-                    </dd>
-                  </div>
-                </dl>
-              )}
-            </div>
           </section>
 
           {/* Diálogo Activar / Pausar Restaurante */}
@@ -1356,7 +1112,7 @@ export function SuperadminTenantsView({
             title={
               tenant.isActive ? "Pausar restaurante" : "Activar restaurante"
             }
-            description="Controla si el restaurante acepta operaciones en su storefront público."
+            description="Controla si el restaurante acepta pedidos en su tienda en línea."
             size="sm"
             footer={
               <>
@@ -1388,7 +1144,8 @@ export function SuperadminTenantsView({
             {tenant.isActive ? (
               <Alert variant="warning">
                 Al pausar <strong>{tenant.name}</strong> (/{tenant.slug}), se
-                invalidará su caché pública y dejará de recibir nuevos pedidos.
+                deshabilitará su tienda en línea y dejará de recibir nuevos
+                pedidos.
               </Alert>
             ) : (
               <p className="text-sm text-on-surface">

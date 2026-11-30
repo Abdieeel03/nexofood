@@ -70,6 +70,7 @@ export const financialSummaryResponseSchema = z.object({
   taxCollected: z.number(),
   deliveryFeesCollected: z.number(),
   costOfGoodsSold: z.number(),
+  stockPurchasesCost: z.number().optional(),
   grossProfit: z.number(),
   operatingExpenses: z.number(),
   operatingProfit: z.number(),

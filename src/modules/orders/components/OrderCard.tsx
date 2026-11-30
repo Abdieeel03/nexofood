@@ -1,20 +1,27 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { Draggable } from "@hello-pangea/dnd";
+import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
+import { getApiErrorMessage } from "@/lib/api-client";
 import { formatCurrencyPEN } from "@/lib/format";
 import {
   DELIVERY_TYPE_META,
   getAllowedNextStatuses,
+  ORDER_STATUS_META,
 } from "@/lib/order-state-machine";
+import { isSuperAdmin } from "@/lib/permissions";
 import type {
   OrderStatus,
   TenantStaffRole,
   UserSystemRole,
 } from "@/schemas/common.schema";
 import type { OrderResponse } from "@/schemas/order.schema";
+import { useReleasePendingOrderMutation } from "../mutations/use-order-mutations";
 import { formatElapsedDuration } from "../utils/time";
 
 export interface OrderCardProps {
@@ -58,14 +65,39 @@ export function OrderCard({
   const primaryNext = allowedNext[0] ?? null;
   const visibleItems = order.items.slice(0, 3);
   const extraItemsCount = Math.max(0, order.items.length - visibleItems.length);
+  const canReleasePending =
+    order.status === "PENDIENTE" &&
+    (isSuperAdmin(systemRole) ||
+      activeRole === "OWNER" ||
+      activeRole === "ADMIN");
+
+  const [confirmReleaseOpen, setConfirmReleaseOpen] = useState(false);
+  const [releaseError, setReleaseError] = useState<string | null>(null);
+  const releasePendingMutation = useReleasePendingOrderMutation(order.tenantId);
+
+  const handleConfirmRelease = () => {
+    setReleaseError(null);
+    releasePendingMutation.mutate(
+      { orderId: order.id },
+      {
+        onSuccess: () => {
+          setConfirmReleaseOpen(false);
+        },
+        onError: (err) => {
+          setReleaseError(getApiErrorMessage(err));
+        },
+      }
+    );
+  };
 
   return (
-    <Draggable draggableId={order.id} index={index}>
+    <>
+      <Draggable draggableId={order.id} index={index}>
       {(provided, snapshot) => (
         <article
           ref={provided.innerRef}
           {...provided.draggableProps}
-          className={`rounded-2xl border bg-surface-card p-3.5 shadow-level-1 transition-shadow ${
+          className={`overflow-hidden rounded-2xl border bg-surface-card p-3.5 shadow-level-1 transition-shadow ${
             snapshot.isDragging
               ? "border-primary shadow-level-2 ring-2 ring-primary/25"
               : "border-outline-variant/70 hover:border-outline"
@@ -148,16 +180,16 @@ export function OrderCard({
             </p>
           )}
 
-          <div className="mt-3 flex items-center justify-between gap-2">
-            <span className="text-sm font-extrabold text-on-surface tabular-nums">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 min-w-0">
+            <span className="text-sm font-extrabold text-on-surface tabular-nums shrink-0">
               {formatCurrencyPEN(order.total)}
             </span>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0">
               <button
                 type="button"
                 onClick={() => onSelect(order)}
-                className="inline-flex items-center gap-1 rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs font-semibold text-on-surface hover:bg-surface-container-low cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1 rounded-lg border border-outline-variant px-2.5 py-1.5 text-xs font-semibold text-on-surface hover:bg-surface-container-low cursor-pointer transition-colors whitespace-nowrap"
               >
                 <Icon name="receipt" size={14} />
                 <span>Auditar</span>
@@ -166,9 +198,9 @@ export function OrderCard({
               {primaryNext && (
                 <button
                   type="button"
-                  disabled={isUpdating}
+                  disabled={isUpdating || releasePendingMutation.isPending}
                   onClick={() => onAdvanceStatus(order.id, primaryNext)}
-                  className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-bold text-on-primary hover:bg-on-primary-fixed-variant disabled:opacity-50 cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1.5 text-xs font-bold text-on-primary hover:bg-on-primary-fixed-variant disabled:opacity-50 cursor-pointer transition-colors whitespace-nowrap"
                 >
                   <span>{NEXT_ACTION_LABEL[primaryNext] ?? "Avanzar"}</span>
                   <Icon name="arrow_forward" size={14} />
@@ -176,8 +208,82 @@ export function OrderCard({
               )}
             </div>
           </div>
+
+          {canReleasePending && (
+            <div className="mt-2.5 pt-2 border-t border-outline-variant/40">
+              <button
+                type="button"
+                disabled={isUpdating || releasePendingMutation.isPending}
+                onClick={() => {
+                  setReleaseError(null);
+                  setConfirmReleaseOpen(true);
+                }}
+                title="Liberar stock del pedido"
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-outline-variant bg-surface-container-low px-2.5 py-1.5 text-xs font-semibold text-on-surface hover:border-[#d97706]/60 hover:bg-[#fef3c7]/60 hover:text-[#92400e] disabled:opacity-50 cursor-pointer transition-colors"
+              >
+                <Icon name="inventory_2" size={14} className="shrink-0" />
+                <span className="truncate">Liberar reserva</span>
+              </button>
+            </div>
+          )}
         </article>
       )}
     </Draggable>
+
+      {confirmReleaseOpen && (
+        <Dialog
+          open={confirmReleaseOpen}
+          onClose={() => {
+            if (!releasePendingMutation.isPending) {
+              setConfirmReleaseOpen(false);
+            }
+          }}
+          closedby={releasePendingMutation.isPending ? "none" : "closerequest"}
+          size="sm"
+          title={`Liberar reserva de ${order.orderNumber}`}
+          description="Liberar stock del pedido pendiente sin pago aprobado y restaurar las unidades al inventario disponible."
+          footer={
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                autoFocus
+                disabled={releasePendingMutation.isPending}
+                onClick={() => setConfirmReleaseOpen(false)}
+              >
+                Volver
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                isLoading={releasePendingMutation.isPending}
+                icon="inventory_2"
+                iconPosition="left"
+                onClick={handleConfirmRelease}
+              >
+                Liberar stock del pedido
+              </Button>
+            </>
+          }
+        >
+          <div className="space-y-4">
+            <Alert variant="warning" title="Restauración inmediata de stock">
+              El pedido <strong>{order.orderNumber}</strong> continúa en estado{" "}
+              <strong>{ORDER_STATUS_META[order.status].label}</strong>. Si aún
+              no tiene un pago aprobado, al confirmar pasará a{" "}
+              <strong>Cancelado</strong> y se devolverá su stock al inventario.
+            </Alert>
+
+            {releaseError && (
+              <Alert variant="danger" title="No se pudo liberar la reserva">
+                {releaseError}
+              </Alert>
+            )}
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 }

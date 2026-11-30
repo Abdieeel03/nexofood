@@ -52,7 +52,7 @@ export function OwnerRestrictedFallback({
       >
         El panel financiero, comparativas y registro de gastos de{" "}
         <strong>{tenantName}</strong> están disponibles únicamente para el
-        propietario (OWNER) del restaurante.
+        propietario del restaurante.
       </Alert>
     </div>
   );
@@ -119,12 +119,11 @@ export function isOwnerAuthorized(
   activeTenant: TenantResponse | null,
   activeRole: string | null,
   userId: string,
-  systemRole: string
+  _systemRole?: string
 ): boolean {
+  void _systemRole;
   return Boolean(
     activeTenant &&
-      (activeRole === "OWNER" ||
-        activeTenant.ownerId === userId ||
-        systemRole === "SUPERADMIN")
+      (activeRole === "OWNER" || activeTenant.ownerId === userId)
   );
 }

@@ -13,6 +13,10 @@ import { Icon } from "@/components/ui/Icon";
 import { loginAction } from "@/lib/auth-actions";
 import { isSafeInternalRedirect } from "@/lib/auth-constants";
 import { getDefaultRoleHomePath } from "@/lib/permissions";
+import {
+  ACTIVE_TENANT_STORAGE_KEY,
+  WORKSPACE_CONFIRMED_KEY,
+} from "@/modules/app/components/SessionTenantProvider";
 import { storeKeys } from "@/modules/store/queries/keys";
 import { loginRequestSchema, type LoginRequest } from "@/schemas/auth.schema";
 
@@ -62,25 +66,48 @@ export function LoginForm({
     const result = await loginAction(data);
 
     if (result.success) {
+      try {
+        if (typeof window !== "undefined") {
+          window.sessionStorage.removeItem(ACTIVE_TENANT_STORAGE_KEY);
+          window.sessionStorage.removeItem(WORKSPACE_CONFIRMED_KEY);
+        }
+      } catch {
+        // Ignore storage errors in restricted browsing modes
+      }
+
       await queryClient.invalidateQueries({ queryKey: storeKeys.me });
+      const hasNextPath =
+        isSafeInternalRedirect(callbackUrl) && callbackUrl !== "/";
+
       let target = "/dashboard";
-      if (isSafeInternalRedirect(callbackUrl) && callbackUrl !== "/") {
+      if (hasNextPath && callbackUrl) {
         target = callbackUrl;
+      } else if (result.staffMemberships.length > 1) {
+        target = "/workspaces";
+      } else if (result.staffMemberships.length === 1) {
+        const membership = result.staffMemberships[0];
+        try {
+          if (typeof window !== "undefined") {
+            window.sessionStorage.setItem(
+              ACTIVE_TENANT_STORAGE_KEY,
+              membership.tenantId
+            );
+            window.sessionStorage.setItem(WORKSPACE_CONFIRMED_KEY, "1");
+          }
+        } catch {
+          // Ignore storage errors in restricted browsing modes
+        }
+        target = getDefaultRoleHomePath(
+          membership.staffRole,
+          result.user.systemRole
+        );
       } else if (
         result.user.systemRole === "SUPERADMIN" &&
         result.staffMemberships.length === 0
       ) {
         target = "/superadmin";
-      } else if (
-        result.user.systemRole === "USER" &&
-        result.staffMemberships.length === 0
-      ) {
+      } else {
         target = "/onboarding";
-      } else if (result.staffMemberships.length === 1) {
-        target = getDefaultRoleHomePath(
-          result.staffMemberships[0].staffRole,
-          result.user.systemRole
-        );
       }
 
       router.push(target);

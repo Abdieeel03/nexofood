@@ -171,7 +171,7 @@ export const NOTIFICATION_TYPE_META: Record<
   },
 };
 
-// ─── Máquina de Estados de Pedidos (OrderStateMachine) ───────────────────────
+// ─── Flujo de Estados de Pedidos ─────────────────────────────────────────────
 
 /**
  * Calcula las transiciones base permitidas según estado actual y modalidad de entrega.
@@ -197,7 +197,7 @@ export function getBaseNextStatuses(
 
 /**
  * Devuelve los estados destino permitidos para un pedido según el rol del actor
- * y las reglas exactas de `OrderStateMachine` en el backend.
+ * y las reglas de flujo de pedidos.
  */
 export function getAllowedNextStatuses(
   order: Pick<OrderResponse, "status" | "deliveryType" | "deliveryStaffId">,
@@ -258,7 +258,7 @@ export function canCancelOrderBackoffice(
 }
 
 /**
- * El comensal en storefront únicamente puede cancelar cuando el pedido está en `PENDIENTE`.
+ * El comensal en la tienda en línea únicamente puede cancelar cuando el pedido está en `PENDIENTE`.
  */
 export function canCancelOrderStorefront(
   order: Pick<OrderResponse, "status">

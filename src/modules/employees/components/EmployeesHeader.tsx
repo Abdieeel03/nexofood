@@ -28,7 +28,7 @@ export function EmployeesHeader({
         <p className="mt-1 text-sm text-on-surface-variant flex items-center gap-2">
           <Icon name="storefront" size={16} className="text-primary" />
           <span>
-            Administración de staff e invitaciones por correo en {tenantName}
+            Administración de equipo e invitaciones por correo en {tenantName}
           </span>
         </p>
       </div>

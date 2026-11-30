@@ -3,6 +3,7 @@ export * from "./auth.schema";
 export * from "./subscription.schema";
 export * from "./tenant.schema";
 export * from "./catalog.schema";
+export * from "./inventory.schema";
 export * from "./cart.schema";
 export * from "./order.schema";
 export * from "./kitchen.schema";

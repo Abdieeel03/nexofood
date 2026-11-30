@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -10,7 +11,11 @@ import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import { tenantResponseSchema, type TenantResponse } from "@/schemas/tenant.schema";
 import { formatScheduleRange } from "@/lib/format";
 import { TENANT_STAFF_ROLE_META } from "@/lib/order-state-machine";
-import { canAccessGlobalAdmin } from "@/lib/permissions";
+import {
+  canAccessGlobalAdmin,
+  getDefaultRoleHomePath,
+} from "@/lib/permissions";
+import { buildStoreHref } from "@/lib/store-url";
 import { NotificationBell } from "@/modules/notifications";
 import { useOptionalTutorial } from "@/modules/tutorials";
 import { useSessionTenant } from "./SessionTenantProvider";
@@ -30,12 +35,15 @@ export function Topbar({
   subtitle,
   actions,
 }: TopbarProps) {
+  const pathname = usePathname() ?? "";
+  const router = useRouter();
   const {
     user,
     activeTenant,
     systemRole,
     isLoadingTenant,
     switchTenant,
+    clearWorkspaceSelection,
     refreshUser,
     refreshTenant,
   } = useSessionTenant();
@@ -78,11 +86,25 @@ export function Topbar({
     setSwitchError(null);
     try {
       await switchTenant(nextTenantId);
+      const nextMembership = user.staffMemberships.find(
+        (m) => m.tenantId === nextTenantId
+      );
+      if (nextMembership) {
+        router.push(
+          getDefaultRoleHomePath(nextMembership.staffRole, systemRole)
+        );
+        router.refresh();
+      }
     } catch (err) {
       setSwitchError(
         getApiErrorMessage(err, "No se pudo cambiar de restaurante.")
       );
     }
+  };
+
+  const handleGoToWorkspaces = () => {
+    clearWorkspaceSelection();
+    router.push("/workspaces");
   };
 
   return (
@@ -154,7 +176,7 @@ export function Topbar({
               </span>
             )}
           </div>
-        ) : (
+        ) : systemRole === "SUPERADMIN" ? (
           <div className="flex items-center gap-2 min-w-0">
             <Image
               src="/images/nexofood-logo.png"
@@ -167,15 +189,22 @@ export function Topbar({
               NexoFood
             </span>
             <Badge variant="neutral" size="sm">
-              {systemRole === "SUPERADMIN"
-                ? "Administración global"
-                : "Sin restaurante"}
+              Administración global
             </Badge>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-base font-bold text-on-surface tracking-tight truncate">
+              {(() => {
+                const firstName = user?.fullName?.trim().split(/\s+/)[0];
+                return firstName ? `Bienvenido, ${firstName}` : "Bienvenido";
+              })()}
+            </span>
           </div>
         )}
       </div>
 
-      {/* Right section: optional tenant switcher + tutorial + storefront link + notifications */}
+      {/* Right section: optional restaurant switcher + tutorial + store link + notifications */}
       <div className="flex items-center gap-2.5">
         {actions}
 
@@ -193,7 +222,7 @@ export function Topbar({
           </button>
         )}
 
-        {user.staffMemberships.length > 1 && (
+        {user.staffMemberships.length > 1 && pathname !== "/workspaces" && (
           <div className="flex items-center gap-2">
             <label
               htmlFor="topbar-tenant-switcher"
@@ -206,7 +235,7 @@ export function Topbar({
               value={activeTenant?.id ?? ""}
               onChange={handleTenantChange}
               disabled={isLoadingTenant}
-              className="rounded-xl border border-outline-variant bg-surface-container-low px-3 py-1.5 text-sm font-semibold text-on-surface focus:border-primary disabled:opacity-60 cursor-pointer"
+              className="hidden md:block rounded-xl border border-outline-variant bg-surface-container-low px-3 py-1.5 text-sm font-semibold text-on-surface focus:border-primary disabled:opacity-60 cursor-pointer"
             >
               {!activeTenant && (
                 <option value="" disabled>
@@ -223,6 +252,14 @@ export function Topbar({
                 </option>
               ))}
             </select>
+            <button
+              type="button"
+              onClick={handleGoToWorkspaces}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-outline-variant/80 bg-surface-card text-xs sm:text-sm font-bold text-on-surface hover:border-primary hover:text-primary hover:bg-mint-subtle/40 transition-colors shrink-0 cursor-pointer"
+            >
+              <Icon name="swap_horiz" size={18} className="text-primary shrink-0" />
+              <span>Cambiar restaurante</span>
+            </button>
           </div>
         )}
 
@@ -236,18 +273,31 @@ export function Topbar({
               size={18}
               className="text-inverse-primary shrink-0"
             />
-            <span>SuperAdmin</span>
+            <span>Panel global</span>
           </Link>
         )}
 
+        {user.staffMemberships.length > 0 &&
+          !user.staffMemberships.some((m) => m.staffRole === "OWNER") && (
+            <Link
+              href="/onboarding"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-outline-variant/80 bg-surface-card text-xs sm:text-sm font-bold text-on-surface hover:border-primary hover:text-primary hover:bg-mint-subtle/40 transition-colors shrink-0"
+            >
+              <Icon name="add_business" size={18} className="text-primary shrink-0" />
+              <span className="hidden sm:inline">Crear mi restaurante</span>
+            </Link>
+          )}
+
         {activeTenant && (
-          <Link
-            href={`/store/${encodeURIComponent(activeTenant.slug)}`}
+          <a
+            href={buildStoreHref(activeTenant.slug)}
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-outline-variant/80 bg-surface-card text-xs sm:text-sm font-bold text-on-surface hover:border-primary hover:text-primary hover:bg-mint-subtle/40 transition-colors shrink-0"
           >
             <Icon name="storefront" size={18} className="text-primary shrink-0" />
-            <span>Ir al Storefront</span>
-          </Link>
+            <span>Ver tienda</span>
+          </a>
         )}
 
         <NotificationBell

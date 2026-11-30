@@ -55,8 +55,8 @@ function buildWaterfallSteps(summary: FinancialSummaryResponse): WaterfallStep[]
     },
     {
       key: "cogs",
-      label: "Menos Costo de Ventas (COGS)",
-      shortLabel: "-COGS",
+      label: "Menos Costo de Ventas",
+      shortLabel: "-Costos",
       delta: -summary.costOfGoodsSold,
       start: summary.netSales,
       end: summary.grossProfit,
@@ -167,7 +167,7 @@ export function ProfitWaterfallChart({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="text-base font-bold text-on-surface">
-            Estado de Resultados en Cascada (P&amp;L) — {periodLabel}
+            Estado de Resultados en Cascada — {periodLabel}
           </h3>
           <figcaption
             id={descId}
@@ -185,7 +185,7 @@ export function ProfitWaterfallChart({
           className="inline-flex items-center gap-1.5 rounded-lg border border-outline-variant bg-surface-container-low/60 px-3 py-1.5 text-xs font-semibold text-on-surface hover:bg-surface-container transition-colors cursor-pointer"
         >
           <Icon name={showTable ? "bar_chart" : "table_chart"} size={16} />
-          <span>{showTable ? "Ocultar tabla" : "Ver tabla P&L"}</span>
+          <span>{showTable ? "Ocultar tabla" : "Ver tabla"}</span>
         </button>
       </div>
 
@@ -353,7 +353,7 @@ export function ProfitWaterfallChart({
         <div className="overflow-x-auto rounded-xl border border-outline-variant/60">
           <table className="w-full text-xs text-left border-collapse">
             <caption className="sr-only">
-              Estado de resultados P&amp;L de {periodLabel}
+              Estado de resultados de {periodLabel}
             </caption>
             <thead>
               <tr className="bg-surface-container-low border-b border-outline-variant/60 text-on-surface-variant uppercase tracking-wider">

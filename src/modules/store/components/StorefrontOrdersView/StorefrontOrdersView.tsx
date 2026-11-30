@@ -15,6 +15,7 @@ import {
   DELIVERY_TYPE_META,
   ORDER_STATUS_META,
 } from "@/lib/order-state-machine";
+import { buildStoreHref } from "@/lib/store-url";
 import type { OrderResponse } from "@/schemas/order.schema";
 import { useStoreUi } from "@/stores/store-ui.store";
 import { useCancelOrderMutation } from "../../mutations/use-checkout-mutation";
@@ -123,7 +124,7 @@ export const StorefrontOrdersView: React.FC<StorefrontOrdersViewProps> = ({
               Iniciar sesión en esta tienda
             </Button>
             <Link
-              href={`/store/${encodeURIComponent(slug)}`}
+              href={buildStoreHref(slug)}
               className="inline-flex items-center px-5 py-3 rounded-xl border border-outline-variant text-sm font-bold text-on-surface hover:border-primary"
             >
               Volver al menú
@@ -141,7 +142,7 @@ export const StorefrontOrdersView: React.FC<StorefrontOrdersViewProps> = ({
         className="flex items-center gap-1.5 text-xs font-semibold text-on-surface-variant"
       >
         <Link
-          href={`/store/${encodeURIComponent(slug)}`}
+          href={buildStoreHref(slug)}
           className="hover:text-primary transition-colors"
         >
           {storeName}
@@ -170,7 +171,7 @@ export const StorefrontOrdersView: React.FC<StorefrontOrdersViewProps> = ({
         </div>
 
         <Link
-          href={`/store/${encodeURIComponent(slug)}`}
+          href={buildStoreHref(slug)}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-outline-variant bg-surface-card text-sm font-bold text-on-surface hover:border-primary hover:text-primary transition-colors"
         >
           <Icon name="restaurant_menu" size={18} />
@@ -214,7 +215,7 @@ export const StorefrontOrdersView: React.FC<StorefrontOrdersViewProps> = ({
             </p>
           </div>
           <Link
-            href={`/store/${encodeURIComponent(slug)}`}
+            href={buildStoreHref(slug)}
             className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-secondary-container text-on-secondary text-sm font-bold hover:bg-secondary-accent transition-colors"
           >
             Explorar menú
@@ -315,7 +316,10 @@ export const StorefrontOrdersView: React.FC<StorefrontOrdersViewProps> = ({
 
                       {canTrack && (
                         <Link
-                          href={`/store/${encodeURIComponent(slug)}/orders/${encodeURIComponent(order.id)}/tracking`}
+                          href={buildStoreHref(
+                            slug,
+                            `/orders/${encodeURIComponent(order.id)}/tracking`
+                          )}
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary text-on-primary text-xs font-semibold hover:bg-on-primary-fixed-variant transition-colors min-h-[36px]"
                         >
                           <Icon name="local_shipping" size={16} />
@@ -499,12 +503,15 @@ export const StorefrontOrdersView: React.FC<StorefrontOrdersViewProps> = ({
             <div className="flex flex-wrap justify-end gap-3 pt-1">
               {orderDetail.deliveryType === "DELIVERY" && (
                 <Link
-                  href={`/store/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderDetail.id)}/tracking`}
+                  href={buildStoreHref(
+                    slug,
+                    `/orders/${encodeURIComponent(orderDetail.id)}/tracking`
+                  )}
                   onClick={() => setDetailOrderId(null)}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-on-primary text-sm font-bold hover:bg-on-primary-fixed-variant"
                 >
                   <Icon name="local_shipping" size={18} />
-                  <span>Ir al seguimiento GPS</span>
+                  <span>Ir al seguimiento en vivo</span>
                 </Link>
               )}
             </div>

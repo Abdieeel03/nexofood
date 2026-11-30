@@ -2,11 +2,9 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "@/components/ui/Alert";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { getApiErrorMessage } from "@/lib/api-client";
-import { formatDateTime } from "@/lib/format";
 import { formatRelativeTimestamp } from "@/modules/orders/utils/time";
 import type {
   DeliveryTrackingResponse,
@@ -20,6 +18,22 @@ export interface DriverGpsTelemetryCardProps {
   orderId: string;
   orderNumber: string;
   onLocationUpdated?: (tracking: DeliveryTrackingResponse) => void;
+}
+
+const MIN_MOVE_SEND_INTERVAL_MS = 1_500;
+const HEARTBEAT_INTERVAL_MS = 3_000;
+const MOVE_THRESHOLD_METERS = 5;
+
+function approxDistanceMeters(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const avgLatRad = (((lat1 + lat2) / 2) * Math.PI) / 180;
+  const dLatM = (lat2 - lat1) * 111_320;
+  const dLngM = (lng2 - lng1) * 111_320 * Math.cos(avgLatRad);
+  return Math.hypot(dLatM, dLngM);
 }
 
 function mapPositionToPayload(
@@ -60,13 +74,13 @@ function mapPositionToPayload(
 function formatGeolocationError(err: GeolocationPositionError): string {
   switch (err.code) {
     case err.PERMISSION_DENIED:
-      return "Permiso de ubicación denegado. Habilita el GPS del navegador para enviar telemetría.";
+      return "Activa el permiso de ubicación en tu navegador para compartir tu ruta con el cliente.";
     case err.POSITION_UNAVAILABLE:
-      return "Señal GPS no disponible en este dispositivo en este momento.";
+      return "Tu dispositivo no puede obtener la ubicación en este momento.";
     case err.TIMEOUT:
-      return "Tiempo de espera agotado al obtener coordenadas GPS. Intenta nuevamente.";
+      return "Tardó demasiado en obtener tu ubicación. Intenta nuevamente.";
     default:
-      return "No se pudo leer la ubicación GPS.";
+      return "No se pudo obtener tu ubicación actual.";
   }
 }
 
@@ -84,17 +98,30 @@ export function DriverGpsTelemetryCard({
   const [apiError, setApiError] = useState<string | null>(null);
   const [lastPingResult, setLastPingResult] =
     useState<DeliveryTrackingResponse | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const watchIdRef = useRef<number | null>(null);
   const intervalIdRef = useRef<number | null>(null);
   const latestPosRef = useRef<GeolocationPosition | null>(null);
   const isSendingRef = useRef(false);
   const lastSentAtMsRef = useRef(0);
+  const lastSentCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
   const onLocationUpdatedRef = useRef(onLocationUpdated);
 
   useEffect(() => {
     onLocationUpdatedRef.current = onLocationUpdated;
   }, [onLocationUpdated]);
+
+  const currentTelemetry = lastPingResult ?? trackingQuery.data ?? null;
+  const lastUpdatedAt = currentTelemetry?.lastUpdatedAt ?? null;
+
+  useEffect(() => {
+    if (!lastUpdatedAt) return;
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, [lastUpdatedAt]);
 
   const sendPayload = useCallback(
     async (payload: DriverLocationUpdateRequest) => {
@@ -107,7 +134,13 @@ export function DriverGpsTelemetryCard({
           orderId,
           location: payload,
         });
-        lastSentAtMsRef.current = Date.now();
+        const now = Date.now();
+        lastSentAtMsRef.current = now;
+        lastSentCoordsRef.current = {
+          lat: payload.latitude,
+          lng: payload.longitude,
+        };
+        setNowMs(now);
         setLastPingResult(res);
         onLocationUpdatedRef.current?.(res);
       } catch (err) {
@@ -121,7 +154,7 @@ export function DriverGpsTelemetryCard({
 
   const triggerSingleGpsPing = useCallback(() => {
     if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
-      setGeoError("Este navegador no soporta geolocalización (GPS).");
+      setGeoError("Este navegador no permite compartir la ubicación.");
       return;
     }
 
@@ -137,14 +170,14 @@ export function DriverGpsTelemetryCard({
       {
         enableHighAccuracy: true,
         timeout: 10_000,
-        maximumAge: 5_000,
+        maximumAge: 2_000,
       }
     );
   }, [sendPayload]);
 
   const startAutoTracking = useCallback(() => {
     if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
-      setGeoError("Este navegador no soporta geolocalización (GPS).");
+      setGeoError("Este navegador no permite compartir la ubicación.");
       return;
     }
     setGeoError(null);
@@ -181,9 +214,21 @@ export function DriverGpsTelemetryCard({
         setGeoError(null);
         latestPosRef.current = position;
         const now = Date.now();
+        const elapsed = now - lastSentAtMsRef.current;
+        const prev = lastSentCoordsRef.current;
+        const hasMoved =
+          !prev ||
+          approxDistanceMeters(
+            prev.lat,
+            prev.lng,
+            position.coords.latitude,
+            position.coords.longitude
+          ) >= MOVE_THRESHOLD_METERS;
+
         if (
           lastSentAtMsRef.current === 0 ||
-          now - lastSentAtMsRef.current >= 12_000
+          elapsed >= HEARTBEAT_INTERVAL_MS ||
+          (elapsed >= MIN_MOVE_SEND_INTERVAL_MS && hasMoved)
         ) {
           void sendPayload(mapPositionToPayload(position));
         }
@@ -194,14 +239,14 @@ export function DriverGpsTelemetryCard({
       {
         enableHighAccuracy: true,
         timeout: 10_000,
-        maximumAge: 5_000,
+        maximumAge: 2_000,
       }
     );
 
     intervalIdRef.current = window.setInterval(() => {
       if (latestPosRef.current) {
         const now = Date.now();
-        if (now - lastSentAtMsRef.current >= 11_500) {
+        if (now - lastSentAtMsRef.current >= HEARTBEAT_INTERVAL_MS - 200) {
           void sendPayload(mapPositionToPayload(latestPosRef.current));
         }
       } else {
@@ -213,10 +258,10 @@ export function DriverGpsTelemetryCard({
           (err) => {
             setGeoError(formatGeolocationError(err));
           },
-          { enableHighAccuracy: true, timeout: 10_000, maximumAge: 5_000 }
+          { enableHighAccuracy: true, timeout: 10_000, maximumAge: 2_000 }
         );
       }
-    }, 12_000);
+    }, HEARTBEAT_INTERVAL_MS);
 
     return () => {
       if (watchIdRef.current !== null && "geolocation" in navigator) {
@@ -230,87 +275,57 @@ export function DriverGpsTelemetryCard({
     };
   }, [isAutoTracking, sendPayload]);
 
-  const currentTelemetry = lastPingResult ?? trackingQuery.data ?? null;
-
   return (
     <section
-      aria-label={`Telemetría GPS del pedido ${orderNumber}`}
-      className="rounded-2xl border border-primary/30 bg-surface-container-low/70 p-4 space-y-3"
+      aria-label={`Ubicación en vivo del pedido ${orderNumber}`}
+      className={`rounded-2xl border p-3.5 sm:p-4 space-y-3 transition-colors ${
+        isAutoTracking
+          ? "border-primary/40 bg-mint-subtle/30"
+          : "border-outline-variant/80 bg-surface-container-low/70"
+      }`}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-primary text-on-primary">
-            <Icon name="gps_fixed" size={18} />
+      <div className="flex items-start justify-between gap-2.5">
+        <div className="flex items-start gap-2.5 min-w-0">
+          <span
+            className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+              isAutoTracking
+                ? "bg-primary text-on-primary"
+                : "bg-surface-container text-on-surface-variant"
+            }`}
+          >
+            <Icon name="my_location" size={18} />
           </span>
-          <div>
-            <h3 className="text-sm font-extrabold text-on-surface">
-              Telemetría GPS en vivo
-            </h3>
-            <p className="text-xs text-on-surface-variant">
-              Envía tu ubicación cada 12 s mientras estás en camino
-            </p>
-          </div>
-        </div>
 
-        <div className="flex items-center gap-2">
-          {isAutoTracking ? (
-            <Badge variant="success" size="sm" dot>
-              Transmitiendo (12s)
-            </Badge>
-          ) : currentTelemetry?.stale ? (
-            <Badge variant="warning" size="sm" dot>
-              Señal antigua (&gt;60s)
-            </Badge>
-          ) : (
-            <Badge variant="neutral" size="sm">
-              Manual / En espera
-            </Badge>
-          )}
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              {isAutoTracking && (
+                <span
+                  className="relative flex h-2.5 w-2.5 shrink-0"
+                  aria-hidden="true"
+                >
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
+                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-primary" />
+                </span>
+              )}
+              <p className="text-sm font-bold text-on-surface leading-snug">
+                {isAutoTracking
+                  ? "Compartiendo tu ubicación en vivo"
+                  : "Activa tu ubicación para que el cliente siga el pedido"}
+              </p>
+            </div>
+            {lastUpdatedAt && (
+              <p className="mt-0.5 text-xs text-on-surface-variant tabular-nums">
+                Actualizado {formatRelativeTimestamp(lastUpdatedAt, nowMs)}
+              </p>
+            )}
+          </div>
         </div>
       </div>
-
-      {currentTelemetry && (
-        <dl className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-xl border border-outline-variant/60 bg-surface-card p-3 text-xs">
-          <div>
-            <dt className="font-semibold text-on-surface-variant">
-              Última actualización
-            </dt>
-            <dd className="mt-0.5 font-bold text-on-surface tabular-nums">
-              {currentTelemetry.lastUpdatedAt
-                ? `${formatDateTime(currentTelemetry.lastUpdatedAt)} (${formatRelativeTimestamp(currentTelemetry.lastUpdatedAt)})`
-                : "Sin pings enviados"}
-            </dd>
-          </div>
-          <div>
-            <dt className="font-semibold text-on-surface-variant">
-              Distancia restante
-            </dt>
-            <dd className="mt-0.5 font-bold text-on-surface tabular-nums">
-              {currentTelemetry.remainingDistanceKm !== null
-                ? `${currentTelemetry.remainingDistanceKm.toFixed(2)} km`
-                : "—"}
-            </dd>
-          </div>
-          <div>
-            <dt className="font-semibold text-on-surface-variant">ETA</dt>
-            <dd className="mt-0.5 font-bold text-primary">
-              {currentTelemetry.etaMessage || "Calculando al recibir GPS"}
-            </dd>
-          </div>
-        </dl>
-      )}
-
-      {lastPingResult?.throttled && (
-        <Alert variant="info" title="Ping en ventana mínima de frecuencia">
-          Tu ubicación fue enviada hace menos de 5 segundos; el servidor conservó
-          la última posición guardada sin sobrescribirla.
-        </Alert>
-      )}
 
       {geoError && (
         <Alert
           variant="warning"
-          title="Sensor GPS"
+          title="Ubicación no disponible"
           onDismiss={() => setGeoError(null)}
         >
           {geoError}
@@ -320,48 +335,51 @@ export function DriverGpsTelemetryCard({
       {apiError && (
         <Alert
           variant="danger"
-          title="No se pudo registrar el ping GPS"
+          title="No se pudo actualizar tu ubicación"
           onDismiss={() => setApiError(null)}
         >
           {apiError}
         </Alert>
       )}
 
-      <div className="flex flex-wrap items-center gap-2.5">
+      <div className="flex flex-col sm:flex-row gap-2">
         {isAutoTracking ? (
           <Button
             type="button"
             variant="dark"
-            size="sm"
-            icon="stop_circle"
+            size="md"
+            icon="pause_circle"
             iconPosition="left"
+            className="w-full sm:flex-1 min-h-[48px]"
             onClick={stopAutoTracking}
           >
-            Detener seguimiento automático
+            Pausar
           </Button>
         ) : (
           <Button
             type="button"
             variant="secondary"
-            size="sm"
+            size="md"
             icon="play_circle"
             iconPosition="left"
+            className="w-full sm:flex-1 min-h-[48px]"
             onClick={startAutoTracking}
           >
-            Activar tracking GPS (12 s)
+            Activar ubicación en vivo
           </Button>
         )}
 
         <Button
           type="button"
           variant="outline"
-          size="sm"
-          icon="my_location"
+          size="md"
+          icon="send"
           iconPosition="left"
+          className="w-full sm:w-auto min-h-[48px]"
           isLoading={sendLocationMutation.isPending}
           onClick={triggerSingleGpsPing}
         >
-          Enviar ubicación ahora
+          Enviar ahora
         </Button>
       </div>
     </section>

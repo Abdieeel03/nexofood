@@ -43,7 +43,7 @@ export const MapPicker: React.FC<MapPickerProps> = ({
   radiusKm = null,
   disabled = false,
   heightClassName = "h-72",
-  label = "Ubicación geográfica (WGS84)",
+  label = "Ubicación en el mapa",
   className = "",
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -51,6 +51,7 @@ export const MapPicker: React.FC<MapPickerProps> = ({
   const mapRef = useRef<LeafletTypes.Map | null>(null);
   const markerRef = useRef<LeafletTypes.Marker | null>(null);
   const circleRef = useRef<LeafletTypes.Circle | null>(null);
+  const prevCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
   const onChangeRef = useRef(onChange);
 
   useEffect(() => {
@@ -60,6 +61,7 @@ export const MapPicker: React.FC<MapPickerProps> = ({
   const latInputId = useId();
   const lngInputId = useId();
 
+  const [mapReady, setMapReady] = useState(false);
   const [geoLoading, setGeoLoading] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
 
@@ -69,11 +71,29 @@ export const MapPicker: React.FC<MapPickerProps> = ({
     typeof longitude === "number" &&
     Number.isFinite(longitude);
 
+  const latestPropsRef = useRef({
+    latitude,
+    longitude,
+    hasValidCoords,
+    defaultCenter,
+  });
+
+  useEffect(() => {
+    latestPropsRef.current = {
+      latitude,
+      longitude,
+      hasValidCoords,
+      defaultCenter,
+    };
+  }, [latitude, longitude, hasValidCoords, defaultCenter]);
+
   // Inicializa Leaflet únicamente en cliente dentro de useEffect
   useEffect(() => {
     let cancelled = false;
     const container = mapContainerRef.current;
     if (!container) return;
+
+    let resizeObserver: ResizeObserver | null = null;
 
     (async () => {
       const leafletMod = await import("leaflet");
@@ -82,12 +102,17 @@ export const MapPicker: React.FC<MapPickerProps> = ({
 
       leafletRef.current = L;
 
-      const initialLat = hasValidCoords ? (latitude as number) : defaultCenter.latitude;
-      const initialLng = hasValidCoords ? (longitude as number) : defaultCenter.longitude;
+      const current = latestPropsRef.current;
+      const initialLat = current.hasValidCoords
+        ? (current.latitude as number)
+        : current.defaultCenter.latitude;
+      const initialLng = current.hasValidCoords
+        ? (current.longitude as number)
+        : current.defaultCenter.longitude;
 
       const map = L.map(mapContainerRef.current, {
         center: [initialLat, initialLng],
-        zoom: hasValidCoords ? 15 : 13,
+        zoom: current.hasValidCoords ? 16 : 13,
       });
 
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -123,8 +148,9 @@ export const MapPicker: React.FC<MapPickerProps> = ({
         markerRef.current = marker;
       };
 
-      if (hasValidCoords) {
+      if (current.hasValidCoords) {
         attachMarker(initialLat, initialLng);
+        prevCoordsRef.current = { lat: initialLat, lng: initialLng };
       }
 
       map.on("click", (event: LeafletTypes.LeafletMouseEvent) => {
@@ -136,6 +162,14 @@ export const MapPicker: React.FC<MapPickerProps> = ({
       });
 
       mapRef.current = map;
+      setMapReady(true);
+
+      if (typeof ResizeObserver !== "undefined" && mapContainerRef.current) {
+        resizeObserver = new ResizeObserver(() => {
+          map.invalidateSize();
+        });
+        resizeObserver.observe(mapContainerRef.current);
+      }
 
       setTimeout(() => {
         map.invalidateSize();
@@ -144,19 +178,20 @@ export const MapPicker: React.FC<MapPickerProps> = ({
 
     return () => {
       cancelled = true;
+      resizeObserver?.disconnect();
       mapRef.current?.remove();
       mapRef.current = null;
       markerRef.current = null;
       circleRef.current = null;
+      prevCoordsRef.current = null;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [disabled]);
 
   // Sincroniza marcador y radio de cobertura cuando cambian coordenadas o radiusKm
   useEffect(() => {
+    if (!mapReady || !leafletRef.current || !mapRef.current) return;
     const L = leafletRef.current;
     const map = mapRef.current;
-    if (!L || !map) return;
 
     if (hasValidCoords) {
       const lat = latitude as number;
@@ -164,6 +199,11 @@ export const MapPicker: React.FC<MapPickerProps> = ({
 
       if (markerRef.current) {
         markerRef.current.setLatLng([lat, lng]);
+        if (disabled) {
+          markerRef.current.dragging?.disable();
+        } else {
+          markerRef.current.dragging?.enable();
+        }
       } else {
         const pinIcon = L.divIcon({
           html: createPinHtml(),
@@ -185,7 +225,16 @@ export const MapPicker: React.FC<MapPickerProps> = ({
         markerRef.current = marker;
       }
 
-      map.panTo([lat, lng]);
+      const prev = prevCoordsRef.current;
+      if (
+        !prev ||
+        Math.abs(lat - prev.lat) + Math.abs(lng - prev.lng) > 0.005
+      ) {
+        map.setView([lat, lng], Math.max(map.getZoom(), 16));
+      } else {
+        map.panTo([lat, lng]);
+      }
+      prevCoordsRef.current = { lat, lng };
 
       if (typeof radiusKm === "number" && radiusKm > 0) {
         const radiusMeters = radiusKm * 1000;
@@ -206,12 +255,17 @@ export const MapPicker: React.FC<MapPickerProps> = ({
         circleRef.current = null;
       }
     } else {
+      if (markerRef.current) {
+        markerRef.current.remove();
+        markerRef.current = null;
+      }
       if (circleRef.current) {
         circleRef.current.remove();
         circleRef.current = null;
       }
+      prevCoordsRef.current = null;
     }
-  }, [latitude, longitude, radiusKm, hasValidCoords, disabled]);
+  }, [mapReady, latitude, longitude, radiusKm, hasValidCoords, disabled]);
 
   const handleUseCurrentLocation = () => {
     if (disabled) return;
@@ -314,7 +368,7 @@ export const MapPicker: React.FC<MapPickerProps> = ({
             htmlFor={latInputId}
             className="block text-xs font-semibold text-on-surface-variant mb-1"
           >
-            Latitud (WGS84)
+            Latitud
           </label>
           <input
             id={latInputId}
@@ -335,7 +389,7 @@ export const MapPicker: React.FC<MapPickerProps> = ({
             htmlFor={lngInputId}
             className="block text-xs font-semibold text-on-surface-variant mb-1"
           >
-            Longitud (WGS84)
+            Longitud
           </label>
           <input
             id={lngInputId}

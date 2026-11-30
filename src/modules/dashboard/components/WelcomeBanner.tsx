@@ -20,13 +20,13 @@ function getBannerDescription(
   systemRole?: UserSystemRole
 ): string {
   if (systemRole === "SUPERADMIN" || activeRole === "OWNER") {
-    return "Supervisa la rentabilidad neta sin IGV, el flujo de cocina (KDS), entregas en ruta y la experiencia visual de tu storefront.";
+    return "Supervisa la rentabilidad neta sin IGV, el flujo de cocina, entregas en ruta y la experiencia visual de tu tienda en línea.";
   }
   if (activeRole === "ADMIN") {
-    return "Supervisa pedidos recientes, cola de cocina (KDS), entregas en ruta y estado de cobros en tiempo real.";
+    return "Supervisa pedidos recientes, la cocina, entregas en ruta y el estado de los cobros en tiempo real.";
   }
   if (activeRole === "COCINERO") {
-    return "Consulta la cola de cocina (KDS), prepara los pedidos confirmados y márcalos listos para entrega.";
+    return "Consulta la pantalla de cocina, prepara los pedidos confirmados y márcalos listos para entrega.";
   }
   if (activeRole === "REPARTIDOR") {
     return "Revisa tus entregas asignadas, gestiona tus rutas de reparto y actualiza tu ubicación en tiempo real.";

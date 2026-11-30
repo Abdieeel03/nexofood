@@ -128,7 +128,7 @@ function SubscriptionCardFormContent({
 
       if (!token) {
         setFormError(
-          "No se pudo tokenizar tu tarjeta. Verifica el número, fecha de vencimiento, CVV y documento."
+          "No se pudieron validar los datos de tu tarjeta. Verifica el número, fecha de vencimiento, código de seguridad y documento."
         );
         return;
       }
@@ -425,7 +425,7 @@ function SubscriptionCardFormContent({
               : `Hasta ${plan.maxProducts} productos activos`}
           </span>
           <Badge variant="success" size="sm">
-            Sin cuenta MP requerida
+            Sin cuenta de Mercado Pago requerida
           </Badge>
         </div>
         {isTrialUpgrade && (
@@ -662,8 +662,8 @@ function SubscriptionCardFormContent({
             className="text-primary shrink-0 mt-0.5"
           />
           <span>
-            Pago procesado con cifrado PCI-DSS por Mercado Pago. NexoFood no
-            almacena los datos de tu tarjeta.
+            Pago procesado de forma segura y cifrada por Mercado Pago. NexoFood
+            no almacena los datos de tu tarjeta.
           </span>
         </div>
 

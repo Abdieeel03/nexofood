@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
 import { MapPicker } from "@/components/ui/MapPicker";
+import { useAddressGeocode } from "@/hooks/use-address-geocode";
 import { getApiErrorMessage } from "@/lib/api-client";
 import { formatCurrencyPEN, formatScheduleRange } from "@/lib/format";
 import {
@@ -104,15 +105,45 @@ const CheckoutModalContent: React.FC<CheckoutModalContentProps> = ({
   const matchingPreview =
     deliveryPreview && deliveryPreview.slug === slug ? deliveryPreview : null;
 
-  const [deliveryType, setDeliveryType] = useState<DeliveryType>("DELIVERY");
+  const isDeliveryEnabled =
+    tenant?.deliveryEnabled ?? menu?.deliveryEnabled ?? true;
+  const isTakeawayEnabled =
+    tenant?.takeawayEnabled ?? menu?.takeawayEnabled ?? true;
+  const isDineInEnabled =
+    tenant?.dineInEnabled ?? menu?.dineInEnabled ?? true;
+
+  const enabledDeliveryOptions = useMemo(
+    () =>
+      DELIVERY_OPTIONS.filter((opt) => {
+        if (opt.value === "DELIVERY") return isDeliveryEnabled;
+        if (opt.value === "TAKEAWAY") return isTakeawayEnabled;
+        if (opt.value === "DINE_IN") return isDineInEnabled;
+        return true;
+      }),
+    [isDeliveryEnabled, isTakeawayEnabled, isDineInEnabled]
+  );
+
+  const [selectedDeliveryType, setSelectedDeliveryType] =
+    useState<DeliveryType | null>(null);
+  const deliveryType: DeliveryType =
+    selectedDeliveryType &&
+    enabledDeliveryOptions.some((opt) => opt.value === selectedDeliveryType)
+      ? selectedDeliveryType
+      : (enabledDeliveryOptions[0]?.value ?? "DELIVERY");
   const [addressModeOverride, setAddressModeOverride] = useState<
     "saved" | "custom" | null
   >(null);
   const [selectedAddressId, setSelectedAddressId] = useState<string>(
     () => matchingPreview?.customerAddressId ?? ""
   );
-  const [customAddress, setCustomAddress] = useState<string>(
-    () => matchingPreview?.addressLabel ?? ""
+  const previewHasCustomStreetAddress = Boolean(
+    matchingPreview?.addressLabel &&
+      matchingPreview.addressLabel !== "Mi ubicación actual" &&
+      matchingPreview.addressLabel !== "Ubicación en mapa"
+  );
+
+  const [customAddress, setCustomAddress] = useState<string>(() =>
+    previewHasCustomStreetAddress ? (matchingPreview?.addressLabel ?? "") : ""
   );
   const [customLat, setCustomLat] = useState<number | null>(
     () => matchingPreview?.latitude ?? null
@@ -162,6 +193,24 @@ const CheckoutModalContent: React.FC<CheckoutModalContentProps> = ({
     activeLng,
     deliveryType === "DELIVERY" && Boolean(tenant?.isActive ?? true)
   );
+
+  const addressGeocode = useAddressGeocode({
+    address: customAddress,
+    hasInitialCoords: Boolean(
+      previewHasCustomStreetAddress &&
+        matchingPreview?.latitude != null &&
+        matchingPreview?.longitude != null
+    ),
+    initialAddress: previewHasCustomStreetAddress
+      ? (matchingPreview?.addressLabel ?? "")
+      : "",
+    resetKey: "new-checkout-addr",
+    enabled: deliveryType === "DELIVERY" && effectiveAddressMode === "custom",
+    onResolved: ({ latitude, longitude }) => {
+      setCustomLat(latitude);
+      setCustomLng(longitude);
+    },
+  });
 
   if (!cart || cart.items.length === 0) {
     return (
@@ -213,6 +262,7 @@ const CheckoutModalContent: React.FC<CheckoutModalContentProps> = ({
   const isSubmitBlocked =
     isStoreClosed ||
     onlinePaymentsDisabled ||
+    enabledDeliveryOptions.length === 0 ||
     cart.hasUnavailableItems ||
     outOfCoverage ||
     (deliveryType === "DELIVERY" && isCheckingCoverage);
@@ -220,6 +270,13 @@ const CheckoutModalContent: React.FC<CheckoutModalContentProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setValidationError(null);
+
+    if (enabledDeliveryOptions.length === 0) {
+      setValidationError(
+        "El restaurante no tiene modalidades de entrega habilitadas en este momento."
+      );
+      return;
+    }
 
     if (isStoreClosed) {
       setValidationError(
@@ -337,46 +394,61 @@ const CheckoutModalContent: React.FC<CheckoutModalContentProps> = ({
         <legend className="text-sm font-bold text-on-surface mb-1">
           Modalidad de entrega
         </legend>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          {DELIVERY_OPTIONS.map((opt) => {
-            const checked = deliveryType === opt.value;
-            return (
-              <label
-                key={opt.value}
-                className={`flex items-start gap-2.5 p-3.5 rounded-xl border transition-colors cursor-pointer ${
-                  checked
-                    ? "border-primary bg-mint-subtle/70"
-                    : "border-outline-variant bg-surface-card hover:border-outline"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="deliveryType"
-                  value={opt.value}
-                  checked={checked}
-                  onChange={() => {
-                    setDeliveryType(opt.value);
-                    setValidationError(null);
-                  }}
-                  className="mt-1 shrink-0"
-                />
-                <span className="min-w-0">
-                  <span className="flex items-center gap-1.5 text-sm font-bold text-on-surface">
-                    <Icon
-                      name={opt.icon}
-                      size={17}
-                      className={checked ? "text-primary" : "text-on-surface-variant"}
-                    />
-                    <span>{opt.label}</span>
+        {enabledDeliveryOptions.length === 0 ? (
+          <Alert variant="warning">
+            Este restaurante no tiene modalidades de entrega habilitadas en este
+            momento.
+          </Alert>
+        ) : (
+          <div
+            className={`grid grid-cols-1 gap-2.5 ${
+              enabledDeliveryOptions.length === 1
+                ? "sm:grid-cols-1"
+                : enabledDeliveryOptions.length === 2
+                  ? "sm:grid-cols-2"
+                  : "sm:grid-cols-3"
+            }`}
+          >
+            {enabledDeliveryOptions.map((opt) => {
+              const checked = deliveryType === opt.value;
+              return (
+                <label
+                  key={opt.value}
+                  className={`flex items-start gap-2.5 p-3.5 rounded-xl border transition-colors cursor-pointer ${
+                    checked
+                      ? "border-primary bg-mint-subtle/70"
+                      : "border-outline-variant bg-surface-card hover:border-outline"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="deliveryType"
+                    value={opt.value}
+                    checked={checked}
+                    onChange={() => {
+                      setSelectedDeliveryType(opt.value);
+                      setValidationError(null);
+                    }}
+                    className="mt-1 shrink-0"
+                  />
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1.5 text-sm font-bold text-on-surface">
+                      <Icon
+                        name={opt.icon}
+                        size={17}
+                        className={checked ? "text-primary" : "text-on-surface-variant"}
+                      />
+                      <span>{opt.label}</span>
+                    </span>
+                    <span className="mt-0.5 block text-xs text-on-surface-variant leading-snug">
+                      {opt.description}
+                    </span>
                   </span>
-                  <span className="mt-0.5 block text-xs text-on-surface-variant leading-snug">
-                    {opt.description}
-                  </span>
-                </span>
-              </label>
-            );
-          })}
-        </div>
+                </label>
+              );
+            })}
+          </div>
+        )}
       </fieldset>
 
       {deliveryType === "DELIVERY" && (
@@ -478,6 +550,29 @@ const CheckoutModalContent: React.FC<CheckoutModalContentProps> = ({
                   placeholder="Ej. Calle Las Begonias 441, San Isidro (Dpto 302)"
                   className="w-full rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2.5 text-on-surface placeholder:text-outline focus:bg-surface-card focus:border-primary focus:outline-none"
                 />
+                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+                  <p
+                    role="status"
+                    className="text-xs text-on-surface-variant"
+                  >
+                    {addressGeocode.isGeocoding
+                      ? "Ubicando dirección en el mapa..."
+                      : addressGeocode.isManuallyAdjusted
+                        ? "Punto ajustado manualmente en el mapa (tu dirección escrita se mantiene intacta)."
+                        : addressGeocode.lastMatchedDisplayName
+                          ? "El mapa se ubicó según tu dirección. Puedes mover el marcador para afinar el punto exacto."
+                          : ""}
+                  </p>
+                  {customAddress.trim().length >= 5 && (
+                    <button
+                      type="button"
+                      onClick={() => void addressGeocode.syncFromAddressNow()}
+                      className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                    >
+                      Ubicar en el mapa según dirección
+                    </button>
+                  )}
+                </div>
               </div>
 
               <MapPicker
@@ -486,6 +581,7 @@ const CheckoutModalContent: React.FC<CheckoutModalContentProps> = ({
                 onChange={({ latitude, longitude }) => {
                   setCustomLat(latitude);
                   setCustomLng(longitude);
+                  addressGeocode.markManuallyAdjusted();
                 }}
                 defaultCenter={storeCenter}
                 radiusKm={tenant?.deliveryRadiusKm ?? null}

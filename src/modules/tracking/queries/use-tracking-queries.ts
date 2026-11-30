@@ -11,14 +11,15 @@ import {
 
 export function useActiveDeliveriesQuery(
   tenantId: string | undefined,
-  enabled = true
+  enabled = true,
+  isStreamConnected = false
 ) {
   return useQuery<DeliveryTrackingResponse[], Error>({
     queryKey: trackingKeys.active(tenantId ?? ""),
     queryFn: ({ signal }) => fetchActiveDeliveries(tenantId!, signal),
     enabled: Boolean(tenantId) && enabled,
-    staleTime: 10_000,
-    refetchInterval: 15_000,
+    staleTime: isStreamConnected ? 30_000 : 10_000,
+    refetchInterval: isStreamConnected ? false : 45_000,
   });
 }
 
@@ -26,21 +27,23 @@ export function useOrderTrackingQuery(
   tenantId: string | undefined,
   orderId: string | null | undefined,
   includeHistory = true,
-  enabled = true
+  enabled = true,
+  isStreamConnected = false
 ) {
   return useQuery<DeliveryTrackingResponse, Error>({
     queryKey: trackingKeys.order(tenantId ?? "", orderId ?? "", includeHistory),
     queryFn: ({ signal }) =>
       fetchOrderTracking(tenantId!, orderId!, includeHistory, signal),
     enabled: Boolean(tenantId && orderId) && enabled,
-    staleTime: 5_000,
+    staleTime: isStreamConnected ? 30_000 : 5_000,
     refetchInterval: (query) => {
+      if (isStreamConnected) return false;
       const data = query.state.data;
       if (data && !data.trackingActive) {
         return false;
       }
       const seconds = data?.pollIntervalSeconds ?? 15;
-      return Math.max(5, seconds) * 1000;
+      return Math.max(30, seconds) * 1000;
     },
   });
 }

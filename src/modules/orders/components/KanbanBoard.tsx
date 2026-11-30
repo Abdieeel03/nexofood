@@ -17,6 +17,7 @@ import type {
   UserSystemRole,
 } from "@/schemas/common.schema";
 import type { OrderResponse } from "@/schemas/order.schema";
+import { AssignDriverModal } from "./AssignDriverModal";
 import { OrderCard } from "./OrderCard";
 
 export interface KanbanBoardProps {
@@ -62,9 +63,9 @@ function explainDisallowedTransition(
       return `El pedido ${order.orderNumber} es Delivery y debe pasar obligatoriamente por "En camino" antes de marcarse como "Entregado".`;
     }
     if (order.status === "ENTREGADO" || order.status === "CANCELADO") {
-      return `El pedido ${order.orderNumber} ya está en estado terminal (${ORDER_STATUS_META[order.status].label}).`;
+      return `El pedido ${order.orderNumber} ya está finalizado (${ORDER_STATUS_META[order.status].label}).`;
     }
-    return `Transición inválida: ${order.orderNumber} no puede pasar directamente de "${ORDER_STATUS_META[order.status].label}" a "${ORDER_STATUS_META[targetStatus].label}".`;
+    return `Cambio no permitido: ${order.orderNumber} no puede pasar directamente de "${ORDER_STATUS_META[order.status].label}" a "${ORDER_STATUS_META[targetStatus].label}".`;
   }
   return `Tu rol actual no tiene permisos para mover ${order.orderNumber} a "${ORDER_STATUS_META[targetStatus].label}".`;
 }
@@ -87,6 +88,8 @@ export function KanbanBoard({
   const [transitionWarning, setTransitionWarning] = useState<string | null>(
     null
   );
+  const [assignDriverOrder, setAssignDriverOrder] =
+    useState<OrderResponse | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
@@ -105,6 +108,18 @@ export function KanbanBoard({
   const columns = showCanceled
     ? [...BASE_COLUMNS, CANCELED_COLUMN]
     : BASE_COLUMNS;
+
+  const attemptTransition = (order: OrderResponse, targetStatus: OrderStatus) => {
+    if (
+      targetStatus === "EN_CAMINO" &&
+      order.deliveryType === "DELIVERY" &&
+      !order.deliveryStaffId
+    ) {
+      setAssignDriverOrder(order);
+      return;
+    }
+    onTransitionStatus(order.id, targetStatus);
+  };
 
   const handleDragEnd = (result: DropResult) => {
     const { destination, source, draggableId } = result;
@@ -134,7 +149,7 @@ export function KanbanBoard({
       return;
     }
 
-    onTransitionStatus(movedOrder.id, targetStatus);
+    attemptTransition(movedOrder, targetStatus);
   };
 
   if (!isMounted || isLoading) {
@@ -174,7 +189,7 @@ export function KanbanBoard({
       {transitionWarning && (
         <Alert
           variant="warning"
-          title="Transición restringida por OrderStateMachine"
+          title="Cambio de estado no permitido"
           onDismiss={() => setTransitionWarning(null)}
         >
           {transitionWarning}
@@ -182,21 +197,18 @@ export function KanbanBoard({
       )}
 
       <DragDropContext onDragEnd={handleDragEnd}>
-        <div
-          className={`grid grid-cols-1 md:grid-cols-2 ${
-            columns.length === 6 ? "xl:grid-cols-6" : "xl:grid-cols-5"
-          } gap-4`}
-        >
-          {columns.map((column) => {
-            const meta = ORDER_STATUS_META[column.id];
-            const columnOrders = orders.filter((o) => o.status === column.id);
+        <div className="overflow-x-auto pb-2">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-flow-col xl:auto-cols-[minmax(310px,1fr)] gap-4">
+            {columns.map((column) => {
+              const meta = ORDER_STATUS_META[column.id];
+              const columnOrders = orders.filter((o) => o.status === column.id);
 
-            return (
-              <section
-                key={column.id}
-                aria-label={`Columna ${meta.label}`}
-                className="flex flex-col rounded-2xl border border-outline-variant/70 bg-surface-container-low/70 p-3 min-h-[440px]"
-              >
+              return (
+                <section
+                  key={column.id}
+                  aria-label={`Columna ${meta.label}`}
+                  className="flex flex-col rounded-2xl border border-outline-variant/70 bg-surface-container-low/70 p-3 min-h-[440px] min-w-[290px] sm:min-w-[310px] overflow-hidden"
+                >
                 <div className="flex items-center justify-between gap-2 px-1.5 pb-3 mb-2 border-b border-outline-variant/50">
                   <div className="flex items-center gap-2 min-w-0">
                     <Icon
@@ -246,7 +258,14 @@ export function KanbanBoard({
                             actorUserId={actorUserId}
                             nowMs={nowMs}
                             isUpdating={isUpdating}
-                            onAdvanceStatus={onTransitionStatus}
+                            onAdvanceStatus={(orderId, nextStatus) => {
+                              const target = orders.find(
+                                (o) => o.id === orderId
+                              );
+                              if (target) {
+                                attemptTransition(target, nextStatus);
+                              }
+                            }}
                             onSelect={onSelectOrder}
                           />
                         ))
@@ -258,8 +277,14 @@ export function KanbanBoard({
               </section>
             );
           })}
+          </div>
         </div>
       </DragDropContext>
+
+      <AssignDriverModal
+        order={assignDriverOrder}
+        onClose={() => setAssignDriverOrder(null)}
+      />
     </div>
   );
 }

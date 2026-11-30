@@ -183,8 +183,8 @@ export function NotificationsCenterView({
               Notificaciones e Invitaciones
             </h1>
             <p className="text-sm text-on-surface-variant mt-1">
-              Buzón centralizado cross-tenant de invitaciones de staff, alertas
-              de inventario, horarios de tienda, suscripción y pedidos.
+              Centro de invitaciones de equipo, alertas de inventario, horarios
+              de tienda, suscripción y pedidos.
             </p>
           </div>
 
@@ -239,7 +239,7 @@ export function NotificationsCenterView({
           <div className="flex items-center gap-2">
             <Icon name="mail" size={20} className="text-primary" />
             <h2 className="text-base font-extrabold text-on-surface">
-              Invitaciones pendientes de staff
+              Invitaciones pendientes de equipo
             </h2>
             <Badge
               variant={pendingInvitations.length > 0 ? "warning" : "neutral"}
@@ -283,6 +283,12 @@ export function NotificationsCenterView({
               const isBusy =
                 respondInvitationMutation.isPending &&
                 activeActionId === inv.id;
+              const matchedNotification = notifications.find(
+                (n) =>
+                  n.type === "STAFF_INVITATION" &&
+                  n.tenantId === inv.tenantId &&
+                  n.tenantName
+              );
 
               return (
                 <li
@@ -295,11 +301,13 @@ export function NotificationsCenterView({
                         Rol: {roleMeta.label}
                       </Badge>
                       <Badge variant="warning" size="sm" dot>
-                        PENDING
+                        Pendiente
                       </Badge>
                     </div>
-                    <p className="text-xs font-mono text-on-surface-variant truncate">
-                      Tenant ID: {inv.tenantId}
+                    <p className="text-xs font-semibold text-on-surface truncate">
+                      {matchedNotification?.tenantName
+                        ? `Restaurante: ${matchedNotification.tenantName}`
+                        : "Invitación para unirte a un restaurante"}
                     </p>
                     <p className="text-xs text-on-surface-variant tabular-nums">
                       Enviada el {formatDateTime(inv.createdAt)}
@@ -396,7 +404,7 @@ export function NotificationsCenterView({
               <option value="">Todos los tipos</option>
               {ALL_NOTIFICATION_TYPES.map((typeOption) => (
                 <option key={typeOption} value={typeOption}>
-                  {NOTIFICATION_TYPE_META[typeOption].label} ({typeOption})
+                  {NOTIFICATION_TYPE_META[typeOption].label}
                 </option>
               ))}
             </select>

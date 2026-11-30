@@ -75,6 +75,13 @@ export default async function SaaSLayout({
     );
   }
 
+  if (
+    initialUser.systemRole === "SUPERADMIN" &&
+    initialUser.staffMemberships.length === 0
+  ) {
+    redirect("/superadmin");
+  }
+
   try {
     initialTenant = await apiServer.get<TenantResponse>("/tenants/me", {
       schema: tenantResponseSchema,

@@ -103,7 +103,9 @@ export function ProductMarginsSection({
       render: (row) => (
         <Badge
           variant={
-            row.grossMarginPercentage >= 45
+            row.grossProfit < 0
+              ? "danger"
+              : row.grossMarginPercentage >= 45
               ? "success"
               : row.grossMarginPercentage >= 20
               ? "info"
@@ -117,7 +119,7 @@ export function ProductMarginsSection({
     },
     {
       key: "markupPercentage",
-      header: "Markup s/costo",
+      header: "Retorno s/costo",
       align: "right",
       render: (row) => (
         <span className="tabular-nums font-semibold text-on-surface">
@@ -135,11 +137,11 @@ export function ProductMarginsSection({
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-on-surface">
-            Rentabilidad y Markup por Producto — {periodLabel}
+            Rentabilidad y Margen por Producto — {periodLabel}
           </h2>
           <p className="text-xs text-on-surface-variant mt-0.5">
-            Calculado sobre base neta sin IGV y el costo unitario congelado en
-            cada orden.
+            Calculado únicamente sobre las unidades vendidas: Ventas netas (sin
+            IGV) menos el costo unitario registrado en cada pedido.
           </p>
         </div>
 
@@ -280,7 +282,7 @@ export function ProductMarginsSection({
         keyExtractor={(row, idx) => row.productId ?? `${row.productName}-${idx}`}
         isLoading={isLoading}
         emptyTitle="Sin ventas por producto en este periodo"
-        emptyDescription="Cuando existan pedidos contabilizados en el rango seleccionado verás el margen y markup de cada plato."
+        emptyDescription="Cuando existan pedidos contabilizados en el rango seleccionado verás el margen y rentabilidad de cada plato."
         emptyIcon="restaurant_menu"
       />
     </section>

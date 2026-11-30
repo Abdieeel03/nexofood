@@ -70,19 +70,19 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: {
-    default: "NexoFood — Plataforma SaaS Gastronómica y Storefront",
+    default: "NexoFood — Plataforma para Restaurantes y Tienda en Línea",
     template: "%s | NexoFood",
   },
   description:
-    "Plataforma SaaS multi-tenant para restaurantes: gestión de catálogo y precios, pedidos, pantalla de cocina (KDS), reparto con rastreo GPS en vivo y storefront con Mercado Pago.",
+    "Plataforma integral para restaurantes: gestión de carta y precios, pedidos, pantalla de cocina, reparto con seguimiento en vivo y tienda en línea con Mercado Pago.",
   keywords: [
     "NexoFood",
-    "SaaS restaurantes",
-    "pedidos online",
-    "KDS cocina",
-    "rastreo GPS delivery",
+    "plataforma restaurantes",
+    "pedidos en línea",
+    "pantalla de cocina",
+    "seguimiento delivery",
     "Mercado Pago",
-    "storefront gastronómico",
+    "tienda en línea gastronómica",
   ],
   authors: [{ name: "NexoFood" }],
   icons: {

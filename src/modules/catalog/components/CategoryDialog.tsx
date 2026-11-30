@@ -4,13 +4,8 @@ import React, { useEffect, useId, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
-import { Alert, Button, Dialog } from "@/components/ui";
+import { Alert, Button, Dialog, Icon } from "@/components/ui";
 import { getApiErrorMessage } from "@/lib/api-client";
-import {
-  filterIntegerInput,
-  handleNumericKeyDown,
-  withInputFilter,
-} from "@/lib/input-filters";
 import type { CategoryRequest } from "@/schemas/catalog.schema";
 import {
   useCreateCategoryMutation,
@@ -34,10 +29,6 @@ const categoryFormSchema = z.object({
     .trim()
     .max(500, "La descripción no puede exceder 500 caracteres")
     .optional(),
-  sortOrder: z
-    .number({ error: "Ingresa un número entero válido" })
-    .int("El orden debe ser un número entero")
-    .min(0, "El orden debe ser mayor o igual a 0"),
   isActive: z.boolean(),
 });
 
@@ -47,7 +38,7 @@ interface CategoryDialogProps {
   tenantId: string;
   open: boolean;
   categoryId: string | null;
-  suggestedSortOrder: number;
+  suggestedSortOrder?: number;
   onClose: () => void;
 }
 
@@ -55,7 +46,6 @@ export const CategoryDialog: React.FC<CategoryDialogProps> = ({
   tenantId,
   open,
   categoryId,
-  suggestedSortOrder,
   onClose,
 }) => {
   const isEditing = Boolean(categoryId);
@@ -67,7 +57,7 @@ export const CategoryDialog: React.FC<CategoryDialogProps> = ({
       title={isEditing ? "Editar categoría" : "Nueva categoría"}
       description={
         isEditing
-          ? "Modifica el nombre, descripción, posición o estado de la categoría."
+          ? "Modifica el nombre, descripción o visibilidad de la categoría."
           : "Organiza tu carta agrupando los productos por categoría."
       }
       size="md"
@@ -77,7 +67,6 @@ export const CategoryDialog: React.FC<CategoryDialogProps> = ({
         <CategoryDialogInner
           tenantId={tenantId}
           categoryId={categoryId}
-          suggestedSortOrder={suggestedSortOrder}
           onClose={onClose}
         />
       )}
@@ -88,14 +77,12 @@ export const CategoryDialog: React.FC<CategoryDialogProps> = ({
 interface CategoryDialogInnerProps {
   tenantId: string;
   categoryId: string | null;
-  suggestedSortOrder: number;
   onClose: () => void;
 }
 
 const CategoryDialogInner: React.FC<CategoryDialogInnerProps> = ({
   tenantId,
   categoryId,
-  suggestedSortOrder,
   onClose,
 }) => {
   const isEditing = Boolean(categoryId);
@@ -118,7 +105,6 @@ const CategoryDialogInner: React.FC<CategoryDialogInnerProps> = ({
     defaultValues: {
       name: "",
       description: "",
-      sortOrder: suggestedSortOrder,
       isActive: true,
     },
   });
@@ -128,7 +114,6 @@ const CategoryDialogInner: React.FC<CategoryDialogInnerProps> = ({
       reset({
         name: detailQuery.data.name,
         description: detailQuery.data.description ?? "",
-        sortOrder: detailQuery.data.sortOrder,
         isActive: detailQuery.data.isActive,
       });
     }
@@ -144,7 +129,7 @@ const CategoryDialogInner: React.FC<CategoryDialogInnerProps> = ({
         values.description && values.description.trim().length > 0
           ? values.description.trim()
           : null,
-      sortOrder: values.sortOrder,
+      sortOrder: undefined,
       isActive: values.isActive,
     };
 
@@ -167,7 +152,7 @@ const CategoryDialogInner: React.FC<CategoryDialogInnerProps> = ({
       <div className="space-y-4 animate-pulse" aria-busy="true">
         <div className="h-11 rounded-xl bg-surface-container-high" />
         <div className="h-24 rounded-xl bg-surface-container-high" />
-        <div className="h-11 w-1/2 rounded-xl bg-surface-container-high" />
+        <div className="h-16 rounded-xl bg-surface-container-high" />
       </div>
     );
   }
@@ -243,53 +228,32 @@ const CategoryDialogInner: React.FC<CategoryDialogInnerProps> = ({
         />
       </CatalogFormField>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
-        <CatalogFormField
-          id={`${formId}-sortOrder`}
-          label="Posición de ordenamiento"
-          required
-          error={errors.sortOrder?.message}
-          helperText="Entero mayor o igual a 0. Menor número aparece primero."
-        >
-          <input
-            id={`${formId}-sortOrder`}
-            type="text"
-            inputMode="numeric"
-            required
-            placeholder="0"
-            className={`${inputClassName(Boolean(errors.sortOrder))} tabular-nums`}
-            onKeyDown={(e) => handleNumericKeyDown(e)}
-            {...getFieldAriaProps(
-              `${formId}-sortOrder`,
-              errors.sortOrder?.message,
-              true
-            )}
-            {...withInputFilter(
-              register("sortOrder", { valueAsNumber: true }),
-              filterIntegerInput
-            )}
-          />
-        </CatalogFormField>
-
-        <div className="pt-2 sm:pt-7 flex items-start gap-3">
-          <input
-            id={`${formId}-isActive`}
-            type="checkbox"
-            className="mt-0.5 h-5 w-5 rounded border-outline-variant text-primary cursor-pointer"
-            {...register("isActive")}
-          />
-          <div>
-            <label
-              htmlFor={`${formId}-isActive`}
-              className="text-sm font-semibold text-on-surface cursor-pointer"
-            >
-              Categoría visible en tienda
-            </label>
-            <p className="text-xs text-on-surface-variant mt-0.5">
-              Si está desactivada, sus productos no aparecerán en el storefront.
-            </p>
-          </div>
+      <div className="flex items-start gap-3 rounded-xl border border-outline-variant/60 bg-surface-container-low/40 p-4">
+        <input
+          id={`${formId}-isActive`}
+          type="checkbox"
+          className="mt-0.5 h-5 w-5 rounded border-outline-variant text-primary cursor-pointer"
+          {...register("isActive")}
+        />
+        <div>
+          <label
+            htmlFor={`${formId}-isActive`}
+            className="text-sm font-semibold text-on-surface cursor-pointer"
+          >
+            Categoría visible en tienda
+          </label>
+          <p className="text-xs text-on-surface-variant mt-0.5">
+            Si está desactivada, sus productos no aparecerán en la tienda en línea.
+          </p>
         </div>
+      </div>
+
+      <div className="flex items-center gap-2 text-xs text-on-surface-variant rounded-xl bg-surface-container-low/60 px-3.5 py-2.5">
+        <Icon name="swap_vert" size={16} className="text-primary shrink-0" />
+        <span>
+          El orden de aparición en tu carta se asigna automáticamente y puedes
+          ajustarlo con los botones <strong>Subir / Bajar</strong> en la lista.
+        </span>
       </div>
 
       <div className="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-outline-variant/50">

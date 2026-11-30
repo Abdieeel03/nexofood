@@ -365,7 +365,7 @@ function CustomerDetailDialogInner({
               </div>
 
               <p id={pointsHintId} className="text-xs text-on-surface-variant">
-                El saldo final nunca bajará de <code>0</code> puntos.
+                El saldo final nunca será menor a 0 puntos.
               </p>
 
               {pointsError && (
@@ -510,7 +510,7 @@ function CustomerDetailDialogInner({
                   <strong className="text-on-surface">
                     {customer.userFullName}
                   </strong>{" "}
-                  ({customer.userEmail}) al storefront de{" "}
+                  ({customer.userEmail}) a la tienda en línea de{" "}
                   <strong className="text-on-surface">
                     {customer.tenantName}
                   </strong>

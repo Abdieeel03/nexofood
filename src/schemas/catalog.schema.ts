@@ -289,6 +289,9 @@ export const storefrontMenuResponseSchema = z.object({
   openingTime: z.string().nullable().optional().default(null),
   closingTime: z.string().nullable().optional().default(null),
   isOpen: z.boolean().optional().default(true),
+  deliveryEnabled: z.boolean().optional().default(true),
+  takeawayEnabled: z.boolean().optional().default(true),
+  dineInEnabled: z.boolean().optional().default(true),
   categories: z.array(storefrontCategoryResponseSchema),
   uncategorizedProducts: z.array(storefrontProductResponseSchema),
 });

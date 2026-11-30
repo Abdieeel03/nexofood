@@ -306,7 +306,7 @@ export function DashboardView() {
             Consola de Superadministrador
           </h1>
           <p className="text-sm text-on-surface-variant">
-            Hola, {user.fullName}. Gestiona los usuarios globales y planes SaaS
+            Hola, {user.fullName}. Gestiona los usuarios y planes de suscripción
             de NexoFood.
           </p>
         </header>
@@ -317,12 +317,12 @@ export function DashboardView() {
             value={
               adminUsersSummaryQuery.isLoading ? "…" : (totalUsers ?? 0)
             }
-            emptyHint="Cuentas globales en la plataforma"
+            emptyHint="Cuentas registradas en la plataforma"
             icon="manage_accounts"
             accentColor="primary"
           />
           <KpiCard
-            label="Planes SaaS"
+            label="Planes de suscripción"
             value={
               adminPlansSummaryQuery.isLoading
                 ? "…"
@@ -334,7 +334,7 @@ export function DashboardView() {
           />
           <KpiCard
             label="Tu rol global"
-            value="SUPERADMIN"
+            value="Superadministrador"
             emptyHint="Acceso administrativo completo"
             icon="shield_person"
             accentColor="neutral"
@@ -371,8 +371,10 @@ export function DashboardView() {
               <div className="w-11 h-11 rounded-xl bg-tangerine-subtle text-secondary flex items-center justify-center">
                 <Icon name="workspace_premium" size={24} />
               </div>
-              <h2 className="text-lg font-bold text-on-surface">Planes SaaS</h2>
-              <p className="text-sm text-on-surface-variant">
+              <h2 className="text-lg font-bold text-on-surface">
+                Planes de suscripción
+              </h2>
+              <p className="text-xs text-on-surface-variant">
                 Configura tarifas, duración del ciclo y límites de productos.
               </p>
             </div>
@@ -398,7 +400,7 @@ export function DashboardView() {
               </p>
             </div>
             <span className="inline-flex items-center gap-1.5 text-sm font-bold text-primary">
-              <span>Abrir onboarding</span>
+              <span>Registrar restaurante</span>
               <Icon name="arrow_forward" size={16} />
             </span>
           </Link>
@@ -583,7 +585,8 @@ export function DashboardView() {
               ) : undefined
             }
           >
-            El storefront público no está aceptando nuevos pedidos actualmente.
+            El menú público de tu tienda en línea no está aceptando nuevos pedidos
+            actualmente.
           </Alert>
         )}
 
@@ -603,8 +606,8 @@ export function DashboardView() {
             }
           >
             Tu restaurante está fuera de su horario de atención (o marcado como
-            cerrado). Los comensales no podrán confirmar nuevos pedidos en el
-            checkout mientras esté cerrado.
+            cerrado). Los comensales no podrán confirmar nuevos pedidos mientras
+            esté cerrado.
           </Alert>
         )}
 
@@ -621,8 +624,8 @@ export function DashboardView() {
               </Link>
             }
           >
-            Conecta la cuenta OAuth de Mercado Pago del restaurante para
-            habilitar el checkout online del storefront.
+            Conecta la cuenta de Mercado Pago del restaurante para habilitar los
+            pagos en línea de tu tienda.
           </Alert>
         )}
 
@@ -685,7 +688,7 @@ export function DashboardView() {
             href="/dashboard/metrics"
             className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline"
           >
-            <span>Explorar comparativas y P&amp;L</span>
+            <span>Explorar comparativas y resultados</span>
             <Icon name="arrow_forward" size={15} />
           </Link>
         </div>
@@ -708,8 +711,8 @@ export function DashboardView() {
               }
               emptyHint={
                 summary
-                  ? `Brutas c/IGV: ${formatCurrencyPEN(summary.grossSalesWithTax)} · IGV: ${formatCurrencyPEN(summary.taxCollected)}`
-                  : "Base imponible descontando IGV"
+                  ? `Cobrado c/IGV: ${formatCurrencyPEN(summary.grossSalesWithTax)} · IGV: ${formatCurrencyPEN(summary.taxCollected)}`
+                  : "Ingresos por ventas sin incluir IGV"
               }
               icon="payments"
               accentColor="primary"
@@ -723,11 +726,13 @@ export function DashboardView() {
               }
               emptyHint={
                 summary
-                  ? `Margen bruto: ${formatPercent(summary.grossMarginPercentage)} · COGS: ${formatCurrencyPEN(summary.costOfGoodsSold)}`
-                  : "Ventas netas menos costo de productos"
+                  ? `Ventas − Costo de lo vendido (${formatCurrencyPEN(summary.costOfGoodsSold)}) · Margen ${formatPercent(summary.grossMarginPercentage)}`
+                  : "Ventas netas menos costo de unidades vendidas"
               }
               icon="trending_up"
-              accentColor="primary"
+              accentColor={
+                summary && summary.grossProfit < 0 ? "tertiary" : "primary"
+              }
             />
             <KpiCard
               label="Ganancia neta"
@@ -738,8 +743,10 @@ export function DashboardView() {
               }
               emptyHint={
                 summary
-                  ? `Gastos del mes: ${formatCurrencyPEN(totalExpensesThisMonth)}`
-                  : "Utilidad final tras gastos e impuestos"
+                  ? totalExpensesThisMonth === 0
+                    ? "Sin gastos registrados aún (igual a bruta)"
+                    : `Descontando ${formatCurrencyPEN(totalExpensesThisMonth)} en gastos del mes`
+                  : "Ganancia final tras descontar gastos e impuestos"
               }
               icon="account_balance"
               accentColor={
@@ -749,7 +756,7 @@ export function DashboardView() {
                 summary
                   ? summary.netProfit >= 0
                     ? "Rentable"
-                    : "Déficit"
+                    : "En pérdida"
                   : undefined
               }
               badgeType={
@@ -765,8 +772,8 @@ export function DashboardView() {
               }
               emptyHint={
                 summary
-                  ? `Markup s/costo: ${formatPercent(summary.markupPercentage)} · ${summary.totalOrders} órdenes`
-                  : "Relación ganancia neta / ventas netas"
+                  ? `${summary.totalOrders} pedidos · ${summary.totalUnitsSold} u. vendidas`
+                  : "Ganancia neta como % de tus ventas netas"
               }
               icon="percent"
               accentColor="neutral"
@@ -788,9 +795,9 @@ export function DashboardView() {
           accentColor="primary"
         />
         <KpiCard
-          label="En preparación (KDS)"
+          label="En preparación"
           value={kdsQuery.isLoading && allowKds ? "…" : kdsCount}
-          emptyHint="Órdenes actualmente en cocina"
+          emptyHint="Pedidos actualmente en cocina"
           icon="skillet"
           accentColor="secondary"
         />
@@ -801,7 +808,7 @@ export function DashboardView() {
               ? "…"
               : activeDeliveriesCount
           }
-          emptyHint="Repartos con tracking activo"
+          emptyHint="Repartos con seguimiento activo"
           icon="two_wheeler"
           accentColor="tertiary"
         />
@@ -949,7 +956,7 @@ export function DashboardView() {
             keyExtractor={(row) => row.id}
             isLoading={ordersQuery.isLoading}
             emptyTitle="Aún no hay pedidos registrados"
-            emptyDescription="Cuando tus clientes completen pedidos desde el storefront aparecerán aquí."
+            emptyDescription="Cuando tus clientes completen pedidos desde tu tienda en línea aparecerán aquí."
             emptyIcon="receipt_long"
           />
         )}

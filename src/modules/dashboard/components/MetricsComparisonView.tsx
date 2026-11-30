@@ -366,97 +366,105 @@ export function MetricsComparisonView() {
       false,
       true
     );
+    const grossProfitDelta = makeDelta(s?.grossProfit ?? 0, r?.grossProfit);
     const expDelta = makeDelta(totalExp, r ? refExp : undefined, false, true);
     const opProfitDelta = makeDelta(
       s?.operatingProfit ?? 0,
       r?.operatingProfit
     );
     const netProfitDelta = makeDelta(s?.netProfit ?? 0, r?.netProfit);
-    const grossMarginDelta = makeDelta(
-      s?.grossMarginPercentage ?? 0,
-      r?.grossMarginPercentage,
-      true
-    );
-    const markupDelta = makeDelta(
-      s?.markupPercentage ?? 0,
-      r?.markupPercentage,
+    const netMarginDelta = makeDelta(
+      s?.netMarginPercentage ?? 0,
+      r?.netMarginPercentage,
       true
     );
     const ordersDelta = makeDelta(s?.totalOrders ?? 0, r?.totalOrders);
+    const otherAndTaxExp = s
+      ? s.nonOperatingExpenses + s.incomeTaxExpenses
+      : 0;
+    const stockPurchased = s?.stockPurchasesCost ?? 0;
 
     return [
       {
         key: "netSales",
-        label: "Ventas Netas (sin IGV)",
+        label: "1. Ventas Netas (sin IGV)",
         formattedValue: s ? formatCurrencyPEN(s.netSales) : "S/ 0.00",
         subtext: s
-          ? `Brutas c/IGV: ${formatCurrencyPEN(s.grossSalesWithTax)}`
+          ? `Cobrado c/IGV: ${formatCurrencyPEN(s.grossSalesWithTax)} · IGV: ${formatCurrencyPEN(s.taxCollected)}`
           : comparisonLabel,
         deltaBadge: salesDelta.text,
         deltaTone: salesDelta.tone,
       },
       {
         key: "cogs",
-        label: "Costo de Ventas (COGS)",
+        label: "2. Costo de lo Vendido",
         formattedValue: s ? formatCurrencyPEN(s.costOfGoodsSold) : "S/ 0.00",
-        subtext: `IGV recaudado: ${s ? formatCurrencyPEN(s.taxCollected) : "S/ 0.00"}`,
+        subtext: s
+          ? stockPurchased > 0
+            ? `${s.totalUnitsSold} u. vendidas · Compras de stock: ${formatCurrencyPEN(stockPurchased)}`
+            : `Costo de ${s.totalUnitsSold} unidades vendidas`
+          : "Costo unitario de lo vendido",
         deltaBadge: cogsDelta.text,
         deltaTone: cogsDelta.tone,
       },
       {
+        key: "grossProfit",
+        label: "3. Ganancia Bruta",
+        formattedValue: s ? formatCurrencyPEN(s.grossProfit) : "S/ 0.00",
+        subtext: s
+          ? `Ventas − Costo · Margen bruto: ${formatPercent(s.grossMarginPercentage)}`
+          : "Ventas netas menos costo de lo vendido",
+        deltaBadge: grossProfitDelta.text,
+        deltaTone: grossProfitDelta.tone,
+      },
+      {
         key: "expenses",
-        label: "Gastos Totales",
+        label: "4. Gastos del Negocio",
         formattedValue: formatCurrencyPEN(totalExp),
         subtext: s
-          ? `Operativos: ${formatCurrencyPEN(s.operatingExpenses)}`
-          : "Operativos, no op. e IR",
+          ? totalExp === 0
+            ? "Sin gastos registrados (Neta = Bruta)"
+            : `Operativos: ${formatCurrencyPEN(s.operatingExpenses)} · Otros/IR: ${formatCurrencyPEN(otherAndTaxExp)}`
+          : "Operativos, otros e impuestos",
         deltaBadge: expDelta.text,
         deltaTone: expDelta.tone,
       },
       {
         key: "operatingProfit",
-        label: "Ganancia Operativa",
+        label: "5. Ganancia Operativa",
         formattedValue: s ? formatCurrencyPEN(s.operatingProfit) : "S/ 0.00",
         subtext: s
-          ? `Margen operativo: ${formatPercent(s.operatingMarginPercentage)}`
-          : "Ganancia bruta - gastos op.",
+          ? `Bruta − Gastos oper. · Margen: ${formatPercent(s.operatingMarginPercentage)}`
+          : "Ganancia del negocio tras gastos diarios",
         deltaBadge: opProfitDelta.text,
         deltaTone: opProfitDelta.tone,
       },
       {
         key: "netProfit",
-        label: "Ganancia Neta",
+        label: "6. Ganancia Neta (Final)",
         formattedValue: s ? formatCurrencyPEN(s.netProfit) : "S/ 0.00",
         subtext: s
-          ? `Margen neto: ${formatPercent(s.netMarginPercentage)}`
-          : "Utilidad final",
+          ? `Lo que queda libre tras todo gasto · Margen: ${formatPercent(s.netMarginPercentage)}`
+          : "Utilidad final del periodo",
         deltaBadge: netProfitDelta.text,
         deltaTone: netProfitDelta.tone,
       },
       {
-        key: "grossMargin",
-        label: "Margen Bruto %",
-        formattedValue: s ? formatPercent(s.grossMarginPercentage) : "0.0%",
+        key: "netMargin",
+        label: "Margen Neto %",
+        formattedValue: s ? formatPercent(s.netMarginPercentage) : "0.0%",
         subtext: s
-          ? `Ganancia bruta: ${formatCurrencyPEN(s.grossProfit)}`
-          : "(G. Bruta / Ventas Netas)",
-        deltaBadge: grossMarginDelta.text,
-        deltaTone: grossMarginDelta.tone,
-      },
-      {
-        key: "markup",
-        label: "Markup sobre Costo %",
-        formattedValue: s ? formatPercent(s.markupPercentage) : "0.0%",
-        subtext: "(Ganancia Bruta / COGS)",
-        deltaBadge: markupDelta.text,
-        deltaTone: markupDelta.tone,
+          ? `Ganancia neta / Ventas netas · Retorno s/costo: ${formatPercent(s.markupPercentage)}`
+          : "(Ganancia Neta / Ventas Netas)",
+        deltaBadge: netMarginDelta.text,
+        deltaTone: netMarginDelta.tone,
       },
       {
         key: "orders",
         label: "Pedidos Contabilizados",
         formattedValue: s ? String(s.totalOrders) : "0",
         subtext: s
-          ? `${s.totalUnitsSold} unidades vendidas`
+          ? `${s.totalUnitsSold} unidades vendidas en el periodo`
           : "Órdenes en el periodo",
         deltaBadge: ordersDelta.text,
         deltaTone: ordersDelta.tone,
@@ -655,7 +663,7 @@ export function MetricsComparisonView() {
             onChange={(e) => setPaidOnly(e.target.checked)}
             className="h-4 w-4 rounded border-outline-variant text-primary cursor-pointer"
           />
-          <span>Solo pedidos pagados (APPROVED)</span>
+          <span>Solo pedidos pagados</span>
         </label>
       </header>
 
@@ -746,7 +754,7 @@ export function MetricsComparisonView() {
                 className="h-4 w-4 rounded border-outline-variant text-primary cursor-pointer"
               />
               <span>
-                Comparar con año anterior ({selectedYear - 1} YoY)
+                Comparar con año anterior ({selectedYear - 1})
               </span>
             </label>
           </div>
@@ -756,8 +764,8 @@ export function MetricsComparisonView() {
           <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-outline-variant/40">
             <p className="text-xs text-on-surface-variant">
               Comparativa paralela de los últimos 4 años ({fourYears[0]} –{" "}
-              {fourYears[3]}). Selecciona el año de enfoque para ver su cascada
-              P&amp;L y productos:
+              {fourYears[3]}). Selecciona el año de enfoque para ver su estado
+              de resultados y productos:
             </p>
             <div className="flex flex-wrap items-center gap-1.5">
               {fourYears.map((y) => (
@@ -782,7 +790,7 @@ export function MetricsComparisonView() {
           <div className="space-y-4 pt-2 border-t border-outline-variant/40">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-bold uppercase tracking-wider text-on-surface-variant mr-1">
-                Presets:
+                Periodos rápidos:
               </span>
               {(
                 [
@@ -925,7 +933,7 @@ export function MetricsComparisonView() {
       )}
 
       {/* Tarjetas KPI comparativas */}
-      <section aria-label="Indicadores comparativos" className="space-y-2">
+      <section aria-label="Indicadores comparativos" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-bold text-on-surface">
             Indicadores de {detailRange.label}
@@ -934,6 +942,56 @@ export function MetricsComparisonView() {
             Referencia de variación: {comparisonLabel}
           </span>
         </div>
+
+        {primarySummary && (
+          <div className="rounded-xl border border-outline-variant/60 bg-surface-container-low/60 px-4 py-3 text-xs text-on-surface-variant flex flex-wrap items-center gap-x-2 gap-y-1.5 tabular-nums">
+            <span className="inline-flex items-center gap-1 font-bold text-on-surface mr-1">
+              <Icon name="info" size={15} className="text-primary" />
+              ¿Cómo se calcula?
+            </span>
+            <span>
+              <strong className="text-on-surface">Ventas Netas</strong> (
+              {formatCurrencyPEN(primarySummary.netSales)})
+            </span>
+            <span>−</span>
+            <span>
+              <strong className="text-on-surface">Costo vendido</strong> (
+              {formatCurrencyPEN(primarySummary.costOfGoodsSold)})
+            </span>
+            <span>=</span>
+            <span>
+              <strong className="text-on-surface">Ganancia Bruta</strong> (
+              {formatCurrencyPEN(primarySummary.grossProfit)})
+            </span>
+            <span>−</span>
+            <span>
+              <strong className="text-on-surface">Gastos Operativos</strong> (
+              {formatCurrencyPEN(primarySummary.operatingExpenses)})
+            </span>
+            <span>=</span>
+            <span>
+              <strong className="text-on-surface">Ganancia Operativa</strong> (
+              {formatCurrencyPEN(primarySummary.operatingProfit)})
+            </span>
+            <span>−</span>
+            <span>
+              <strong className="text-on-surface">Otros / IR</strong> (
+              {formatCurrencyPEN(
+                primarySummary.nonOperatingExpenses +
+                  primarySummary.incomeTaxExpenses
+              )}
+              )
+            </span>
+            <span>=</span>
+            <span
+              className={`font-extrabold ${
+                primarySummary.netProfit >= 0 ? "text-primary" : "text-error"
+              }`}
+            >
+              Ganancia Neta ({formatCurrencyPEN(primarySummary.netProfit)})
+            </span>
+          </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {kpiItems.map((item) => (

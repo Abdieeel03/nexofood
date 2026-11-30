@@ -201,8 +201,8 @@ const TaxDialogInner: React.FC<TaxDialogInnerProps> = ({
     >
       {isEditing && (
         <Alert variant="info">
-          Si este impuesto ya fue asignado a productos o a órdenes históricas,
-          el sistema no permitirá cambiar la tasa porcentual (<code>rate</code>).
+          Si este impuesto ya fue asignado a productos o a pedidos históricos,
+          el sistema no permitirá modificar la tasa porcentual.
         </Alert>
       )}
 

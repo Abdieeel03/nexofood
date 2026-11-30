@@ -196,7 +196,8 @@ export function AdminPlansView() {
     return (
       <div className="max-w-2xl space-y-4">
         <Alert variant="danger" title="Acceso denegado">
-          Esta sección es exclusiva para administradores globales (SUPERADMIN).
+          Esta sección es exclusiva para administradores generales de la
+          plataforma.
         </Alert>
         <Link
           href="/dashboard"
@@ -305,7 +306,7 @@ export function AdminPlansView() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-on-surface tracking-tight">
-            Planes SaaS
+            Planes de suscripción
           </h1>
           <p className="text-sm text-on-surface-variant mt-1">
             Crea, actualiza y administra la disponibilidad comercial de los
@@ -333,18 +334,18 @@ export function AdminPlansView() {
         <Alert variant="danger">
           {getApiErrorMessage(
             plansQuery.error,
-            "No pudimos cargar los planes SaaS."
+            "No pudimos cargar los planes de suscripción."
           )}
         </Alert>
       ) : (
         <DataTable
-          caption="Listado completo de planes de suscripción SaaS"
+          caption="Listado completo de planes de suscripción"
           columns={columns}
           data={plansQuery.data ?? []}
           keyExtractor={(row) => row.id}
           isLoading={plansQuery.isLoading}
           emptyTitle="Sin planes configurados"
-          emptyDescription="Crea el primer plan SaaS para habilitar suscripciones y onboarding."
+          emptyDescription="Crea el primer plan para habilitar suscripciones y registro de restaurantes."
           emptyIcon="workspace_premium"
         />
       )}
@@ -356,7 +357,7 @@ export function AdminPlansView() {
           if (!savePlanMutation.isPending) setFormOpen(false);
         }}
         title={
-          editingPlanId ? "Editar plan de suscripción" : "Nuevo plan SaaS"
+          editingPlanId ? "Editar plan de suscripción" : "Nuevo plan de suscripción"
         }
         description="Define la tarifa en PEN, duración del ciclo y límite máximo de productos."
         size="md"
@@ -569,7 +570,7 @@ export function AdminPlansView() {
           if (!toggleStatusMutation.isPending) setStatusTarget(null);
         }}
         title={
-          statusTarget?.isActive ? "Desactivar plan SaaS" : "Activar plan SaaS"
+          statusTarget?.isActive ? "Desactivar plan" : "Activar plan"
         }
         description="Controla si el plan aparece disponible para nuevas contrataciones."
         size="sm"

@@ -30,7 +30,7 @@ export default function CustomersPage() {
         </h1>
         <p className="text-sm text-on-surface-variant">
           Selecciona o crea un restaurante para gestionar la cartera de clientes
-          del storefront.
+          de tu tienda en línea.
         </p>
         <Link
           href={systemRole === "SUPERADMIN" ? "/admin/users" : "/onboarding"}

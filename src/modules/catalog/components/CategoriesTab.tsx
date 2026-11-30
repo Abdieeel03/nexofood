@@ -18,7 +18,6 @@ import {
 } from "../mutations/use-catalog-mutations";
 import { useCategoriesQuery } from "../queries/use-catalog-queries";
 import { CategoryDialog } from "./CategoryDialog";
-import { CategorySortOrderDialog } from "./CategorySortOrderDialog";
 import { CatalogConfirmDialog } from "./CatalogField";
 
 interface CategoriesTabProps {
@@ -36,8 +35,6 @@ export const CategoriesTab: React.FC<CategoriesTabProps> = ({
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(
     null
   );
-  const [sortOrderTarget, setSortOrderTarget] =
-    useState<CategoryResponse | null>(null);
   const [deactivateTarget, setDeactivateTarget] =
     useState<CategoryResponse | null>(null);
   const [deactivateError, setDeactivateError] = useState<string | null>(null);
@@ -56,10 +53,6 @@ export const CategoriesTab: React.FC<CategoriesTabProps> = ({
   const deleteMutation = useDeleteCategoryMutation(tenantId);
 
   const categories = categoriesQuery.data ?? [];
-  const nextSuggestedSortOrder =
-    categories.length > 0
-      ? Math.max(...categories.map((c) => c.sortOrder)) + 1
-      : 1;
 
   const openCreate = () => {
     setEditingCategoryId(null);
@@ -106,7 +99,7 @@ export const CategoriesTab: React.FC<CategoriesTabProps> = ({
       });
       setActionFeedback({
         variant: "success",
-        message: `Categoría "${deactivateTarget.name}" desactivada. Sus productos dejaron de mostrarse en el storefront.`,
+        message: `Categoría "${deactivateTarget.name}" desactivada. Sus productos dejaron de mostrarse en la tienda en línea.`,
       });
       setDeactivateTarget(null);
     } catch (err) {
@@ -133,16 +126,19 @@ export const CategoriesTab: React.FC<CategoriesTabProps> = ({
             payload: { sortOrder: current.sortOrder },
           }),
         ]);
-      } else if (direction === "up") {
-        await sortOrderMutation.mutateAsync({
-          categoryId: neighbor.id,
-          payload: { sortOrder: current.sortOrder + 1 },
-        });
       } else {
-        await sortOrderMutation.mutateAsync({
-          categoryId: current.id,
-          payload: { sortOrder: neighbor.sortOrder + 1 },
-        });
+        // Si compartían el mismo sortOrder histórico, normalizamos posiciones secuenciales e intercambiamos
+        const reordered = [...categories];
+        reordered[index] = neighbor;
+        reordered[neighborIndex] = current;
+        await Promise.all(
+          reordered.map((cat, idx) =>
+            sortOrderMutation.mutateAsync({
+              categoryId: cat.id,
+              payload: { sortOrder: idx + 1 },
+            })
+          )
+        );
       }
     } catch (err) {
       setActionFeedback({
@@ -172,47 +168,42 @@ export const CategoriesTab: React.FC<CategoriesTabProps> = ({
       key: "sortOrder",
       header: "Orden",
       render: (category, index) => (
-        <div className="inline-flex items-center gap-1.5">
-          {canEdit ? (
-            <>
+        <div className="inline-flex items-center gap-2">
+          <span
+            className="inline-flex items-center justify-center min-w-[34px] px-2 py-1 rounded-lg bg-surface-container text-xs font-extrabold text-on-surface tabular-nums"
+            title={`Posición ${index + 1} en la carta`}
+          >
+            #{index + 1}
+          </span>
+          {canEdit && (
+            <div
+              className="inline-flex items-center gap-1"
+              role="group"
+              aria-label={`Reordenar ${category.name}`}
+            >
               <button
                 type="button"
-                onClick={() => setSortOrderTarget(category)}
-                title="Cambiar posición numérica"
-                aria-label={`Cambiar orden de ${category.name} (actual ${category.sortOrder})`}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-outline-variant bg-surface-container-low text-xs font-bold text-on-surface tabular-nums hover:border-primary hover:text-primary transition-colors cursor-pointer"
+                disabled={index === 0 || sortOrderMutation.isPending}
+                onClick={() => void handleMove(index, "up")}
+                title="Subir categoría"
+                aria-label={`Subir ${category.name}`}
+                className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-outline-variant/80 bg-surface-container-lowest text-on-surface-variant hover:border-primary hover:bg-mint-subtle/60 hover:text-primary disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
               >
-                <span>#{category.sortOrder}</span>
-                <Icon name="edit" size={14} />
+                <Icon name="arrow_upward" size={16} />
               </button>
-              <div className="inline-flex items-center">
-                <button
-                  type="button"
-                  disabled={index === 0 || sortOrderMutation.isPending}
-                  onClick={() => void handleMove(index, "up")}
-                  aria-label={`Subir ${category.name}`}
-                  className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
-                >
-                  <Icon name="arrow_upward" size={16} />
-                </button>
-                <button
-                  type="button"
-                  disabled={
-                    index === categories.length - 1 ||
-                    sortOrderMutation.isPending
-                  }
-                  onClick={() => void handleMove(index, "down")}
-                  aria-label={`Bajar ${category.name}`}
-                  className="inline-flex items-center justify-center h-8 w-8 rounded-lg text-on-surface-variant hover:bg-surface-container hover:text-on-surface disabled:opacity-35 disabled:pointer-events-none cursor-pointer"
-                >
-                  <Icon name="arrow_downward" size={16} />
-                </button>
-              </div>
-            </>
-          ) : (
-            <span className="font-bold text-on-surface tabular-nums">
-              #{category.sortOrder}
-            </span>
+              <button
+                type="button"
+                disabled={
+                  index === categories.length - 1 || sortOrderMutation.isPending
+                }
+                onClick={() => void handleMove(index, "down")}
+                title="Bajar categoría"
+                aria-label={`Bajar ${category.name}`}
+                className="inline-flex items-center justify-center h-8 w-8 rounded-lg border border-outline-variant/80 bg-surface-container-lowest text-on-surface-variant hover:border-primary hover:bg-mint-subtle/60 hover:text-primary disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer"
+              >
+                <Icon name="arrow_downward" size={16} />
+              </button>
+            </div>
           )}
         </div>
       ),
@@ -383,17 +374,10 @@ export const CategoriesTab: React.FC<CategoriesTabProps> = ({
             tenantId={tenantId}
             open={dialogOpen}
             categoryId={editingCategoryId}
-            suggestedSortOrder={nextSuggestedSortOrder}
             onClose={() => {
               setDialogOpen(false);
               setEditingCategoryId(null);
             }}
-          />
-
-          <CategorySortOrderDialog
-            tenantId={tenantId}
-            category={sortOrderTarget}
-            onClose={() => setSortOrderTarget(null)}
           />
 
           <CatalogConfirmDialog
@@ -404,7 +388,7 @@ export const CategoriesTab: React.FC<CategoriesTabProps> = ({
             }}
             onConfirm={handleDeactivateConfirm}
             title="Desactivar categoría"
-            description="Impacto inmediato en el storefront y carritos activos."
+            description="Impacto inmediato en la tienda en línea y carritos activos."
             message={
               <p>
                 Al desactivar{" "}

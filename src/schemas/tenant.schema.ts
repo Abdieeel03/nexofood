@@ -52,6 +52,9 @@ export const tenantCreateRequestSchema = z
       .optional(),
     openingTime: optionalLocalTimeField,
     closingTime: optionalLocalTimeField,
+    deliveryEnabled: z.boolean().optional().default(true),
+    takeawayEnabled: z.boolean().optional().default(true),
+    dineInEnabled: z.boolean().optional().default(true),
   })
   .refine((data) => (data.latitude == null) === (data.longitude == null), {
     message: "Debes enviar latitud y longitud juntas",
@@ -97,6 +100,9 @@ export const tenantUpdateRequestSchema = z
     openingTime: optionalLocalTimeField,
     closingTime: optionalLocalTimeField,
     isOpen: z.boolean().optional(),
+    deliveryEnabled: z.boolean().optional().default(true),
+    takeawayEnabled: z.boolean().optional().default(true),
+    dineInEnabled: z.boolean().optional().default(true),
   })
   .refine((data) => (data.latitude == null) === (data.longitude == null), {
     message: "Debes enviar latitud y longitud juntas",
@@ -232,6 +238,9 @@ export const tenantResponseSchema = z.object({
   openingTime: z.string().nullable().optional().default(null),
   closingTime: z.string().nullable().optional().default(null),
   isOpen: z.boolean().optional().default(true),
+  deliveryEnabled: z.boolean().optional().default(true),
+  takeawayEnabled: z.boolean().optional().default(true),
+  dineInEnabled: z.boolean().optional().default(true),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

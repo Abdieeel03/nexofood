@@ -38,8 +38,8 @@ const ALL_STAFF_ROLES: TenantStaffRole[] = [
 const ROLE_DESCRIPTIONS: Record<TenantStaffRole, string> = {
   OWNER: "Control total del restaurante, pagos, configuración y equipo.",
   ADMIN: "Gestión de pedidos, catálogo, clientes, cocineros y repartidores.",
-  COCINERO: "Acceso exclusivo a cola de cocina (KDS) y avance a preparación / listo.",
-  REPARTIDOR: "Consulta de sus entregas asignadas, entrega y telemetría GPS.",
+  COCINERO: "Acceso a la pantalla de cocina para preparar pedidos y marcarlos listos.",
+  REPARTIDOR: "Consulta de entregas asignadas, confirmación de entrega y ubicación en ruta.",
 };
 
 export function AddMemberDialog({
@@ -147,9 +147,9 @@ export function AddMemberDialog({
       >
         <Alert variant="info" title="Flujo de invitación por correo">
           Ingresa el <strong>correo electrónico</strong> de un usuario ya
-          registrado en NexoFood. Se creará una invitación en estado{" "}
-          <code>PENDING</code> y el usuario recibirá una notificación{" "}
-          <code>STAFF_INVITATION</code> para aceptarla o rechazarla.
+          registrado en NexoFood. Se creará una invitación pendiente y el
+          usuario recibirá una invitación en su bandeja de notificaciones
+          para aceptarla o rechazarla.
         </Alert>
 
         {addMutation.isError && (
@@ -232,7 +232,7 @@ export function AddMemberDialog({
                     />
                     <div className="min-w-0">
                       <span className="text-sm font-bold text-on-surface block">
-                        {meta.label} ({roleOption})
+                        {meta.label}
                       </span>
                       <span className="text-xs text-on-surface-variant">
                         {ROLE_DESCRIPTIONS[roleOption]}

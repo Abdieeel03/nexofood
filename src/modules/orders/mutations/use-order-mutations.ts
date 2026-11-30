@@ -332,6 +332,8 @@ export function useAssignOrderDriverMutation(tenantId: string | undefined) {
   });
 }
 
+export const useAssignDriverMutation = useAssignOrderDriverMutation;
+
 /**
  * Mutación para liberar manualmente el stock retenido de una orden en `PENDIENTE`
  * sin pago `APPROVED` (`POST /tenants/{tenantId}/orders/{id}/release`).

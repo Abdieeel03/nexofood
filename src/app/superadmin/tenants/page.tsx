@@ -3,8 +3,8 @@ import type { Metadata } from "next";
 import { SuperadminTenantsView } from "@/modules/superadmin";
 
 export const metadata: Metadata = {
-  title: "Superadmin | Restaurantes y Tenants",
-  description: "Supervisión multi-tenant de restaurantes en NexoFood.",
+  title: "Superadmin | Restaurantes",
+  description: "Supervisión general de restaurantes en NexoFood.",
 };
 
 interface SuperadminTenantsPageProps {

@@ -12,6 +12,7 @@ import { getApiErrorMessage } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { ORDER_STATUS_META } from "@/lib/order-state-machine";
 import { formatRelativeTimestamp } from "@/modules/orders/utils/time";
+import { useTrackingStream } from "../hooks/use-tracking-stream";
 import {
   useActiveDeliveriesQuery,
   useOrderTrackingQuery,
@@ -31,7 +32,17 @@ export function LiveFleetTrackingView({
 
   const [manualOrderId, setManualOrderId] = useState<string | null>(null);
 
-  const activeQuery = useActiveDeliveriesQuery(tenantId);
+  const { isConnected: isStreamConnected } = useTrackingStream({
+    scope: "tenant",
+    tenantId,
+    enabled: Boolean(tenantId),
+  });
+
+  const activeQuery = useActiveDeliveriesQuery(
+    tenantId,
+    true,
+    isStreamConnected
+  );
   const activeDeliveries = activeQuery.data ?? [];
 
   const selectedOrderId =
@@ -41,7 +52,8 @@ export function LiveFleetTrackingView({
     tenantId,
     selectedOrderId,
     true,
-    Boolean(selectedOrderId)
+    Boolean(selectedOrderId),
+    isStreamConnected
   );
   const detail = detailQuery.data ?? null;
 
@@ -67,6 +79,11 @@ export function LiveFleetTrackingView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          {isStreamConnected && (
+            <Badge variant="success" size="md" dot>
+              Ubicación en vivo activa
+            </Badge>
+          )}
           <Badge variant="secondary" size="md" dot>
             {activeDeliveries.length} en ruta
           </Badge>
@@ -123,11 +140,15 @@ export function LiveFleetTrackingView({
           aria-label="Entregas activas en camino"
           className="lg:col-span-4 rounded-2xl border border-outline-variant/70 bg-surface-card p-4 shadow-level-1 space-y-3"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-extrabold uppercase tracking-wider text-on-surface-variant">
               En Camino ({activeDeliveries.length})
             </h2>
-            <span className="text-xs text-outline">Polling 15 s</span>
+            <span className="text-xs font-medium text-outline">
+              {isStreamConnected
+                ? "Ubicación en vivo activa"
+                : "Actualización cada 45 s"}
+            </span>
           </div>
 
           {activeQuery.isLoading ? (
@@ -196,7 +217,7 @@ export function LiveFleetTrackingView({
 
                       <div className="flex items-center justify-between gap-2 text-xs pt-1 border-t border-outline-variant/40">
                         <span className="font-semibold text-primary truncate">
-                          {item.etaMessage || "Esperando GPS"}
+                          {item.etaMessage || "Esperando ubicación"}
                         </span>
                         {item.remainingDistanceKm !== null && (
                           <span className="font-bold text-on-surface tabular-nums shrink-0">
@@ -229,8 +250,8 @@ export function LiveFleetTrackingView({
               </h2>
               <p className="text-sm text-on-surface-variant max-w-sm">
                 Elige un pedido de la lista lateral para visualizar el local,
-                el destino, la ubicación actual del repartidor y la polilínea
-                recorrida.
+                el destino, la ubicación actual del repartidor y el recorrido
+                realizado.
               </p>
             </div>
           ) : detailQuery.isLoading ? (
@@ -241,7 +262,7 @@ export function LiveFleetTrackingView({
           ) : detailQuery.isError || !detail ? (
             <Alert
               variant="danger"
-              title="No se pudo cargar la telemetría de la orden"
+              title="No se pudo cargar el seguimiento del pedido"
               action={
                 <Button
                   type="button"
@@ -305,7 +326,7 @@ export function LiveFleetTrackingView({
                   variant="warning"
                   title="Última ubicación hace más de 1 minuto"
                 >
-                  El repartidor no ha enviado un ping GPS en los últimos 60
+                  El repartidor no ha enviado su ubicación en los últimos 60
                   segundos. La posición en el mapa refleja el último punto
                   conocido ({formatDateTime(detail.lastUpdatedAt)}).
                 </Alert>
@@ -330,7 +351,7 @@ export function LiveFleetTrackingView({
               <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-xl border border-outline-variant/60 bg-surface-container-low/50 p-3.5 text-xs">
                 <div>
                   <dt className="font-semibold text-on-surface-variant">
-                    ETA Estimado
+                    Llegada estimada
                   </dt>
                   <dd className="mt-0.5 font-bold text-primary">
                     {detail.etaMessage || "—"}
@@ -348,18 +369,18 @@ export function LiveFleetTrackingView({
                 </div>
                 <div>
                   <dt className="font-semibold text-on-surface-variant">
-                    Velocidad / Puntos
+                    Velocidad / Recorrido
                   </dt>
                   <dd className="mt-0.5 font-bold text-on-surface tabular-nums">
                     {detail.speedKmh !== null
                       ? `${detail.speedKmh.toFixed(0)} km/h`
                       : "—"}{" "}
-                    · {detail.routeHistory.length} pts
+                    · {detail.routeHistory.length} puntos
                   </dd>
                 </div>
                 <div>
                   <dt className="font-semibold text-on-surface-variant">
-                    Último ping GPS
+                    Última actualización
                   </dt>
                   <dd className="mt-0.5 font-bold text-on-surface tabular-nums">
                     {detail.lastUpdatedAt

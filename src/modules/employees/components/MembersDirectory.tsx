@@ -116,7 +116,7 @@ export function MembersDirectory({
     },
     {
       key: "userId",
-      header: "User ID",
+      header: "ID de usuario",
       render: (member) => (
         <div className="inline-flex items-center gap-1.5">
           <code className="rounded bg-surface-container-low px-2 py-0.5 text-xs font-mono text-on-surface-variant">
@@ -125,7 +125,7 @@ export function MembersDirectory({
           <button
             type="button"
             onClick={() => void handleCopyUserId(member.userId)}
-            aria-label={`Copiar userId de ${member.userFullName}`}
+            aria-label={`Copiar ID de ${member.userFullName}`}
             className="inline-flex items-center justify-center h-7 w-7 rounded-lg border border-outline-variant/60 text-on-surface-variant hover:text-primary hover:bg-surface-container-low cursor-pointer"
           >
             <Icon
@@ -307,7 +307,7 @@ export function MembersDirectory({
 
         <div className="rounded-2xl border border-outline-variant/70 bg-surface-card p-4 shadow-level-1">
           <p className="text-xs font-bold uppercase tracking-wide text-on-surface-variant">
-            Dirección (Owner / Admin)
+            Dirección (Propietario / Admin.)
           </p>
           <p className="mt-1 text-2xl font-extrabold text-on-surface tabular-nums">
             {adminsCount}
@@ -319,7 +319,7 @@ export function MembersDirectory({
 
         <div className="rounded-2xl border border-outline-variant/70 bg-surface-card p-4 shadow-level-1">
           <p className="text-xs font-bold uppercase tracking-wide text-on-surface-variant">
-            Cocineros (KDS)
+            Cocineros
           </p>
           <p className="mt-1 text-2xl font-extrabold text-on-surface tabular-nums">
             {kitchenCount}
@@ -345,10 +345,9 @@ export function MembersDirectory({
       <Alert variant="info" title="Invitaciones por correo electrónico">
         Para incorporar colaboradores usa el botón{" "}
         <strong>Invitar por correo</strong> ingresando el{" "}
-        <code>email</code> con el que el usuario se registró en NexoFood. El
-        usuario recibirá una notificación accionable (
-        <code>STAFF_INVITATION</code>) y se sumará al equipo en cuanto responda{" "}
-        <code>ACCEPT</code>.
+        correo electrónico con el que el usuario se registró en NexoFood. El
+        usuario recibirá una invitación en su bandeja de notificaciones y se
+        sumará al equipo en cuanto acepte la invitación.
       </Alert>
 
       {/* Tabla 1: Miembros activos del equipo */}
@@ -398,7 +397,7 @@ export function MembersDirectory({
               Invitaciones enviadas
             </h2>
             <p className="text-xs text-on-surface-variant">
-              Seguimiento de invitaciones de staff enviadas por correo
+              Seguimiento de invitaciones de equipo enviadas por correo
               electrónico.
             </p>
           </div>
@@ -454,7 +453,7 @@ export function MembersDirectory({
             keyExtractor={(inv) => inv.id}
             isLoading={invitationsQuery.isLoading}
             emptyTitle="No hay invitaciones con este filtro"
-            emptyDescription="Las invitaciones enviadas a futuros colaboradores aparecerán aquí con su estado (PENDING, ACCEPTED o REJECTED)."
+            emptyDescription="Las invitaciones enviadas a futuros colaboradores aparecerán aquí con su estado (pendientes, aceptadas o rechazadas)."
             emptyIcon="mail"
           />
         )}

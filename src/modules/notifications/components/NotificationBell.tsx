@@ -224,8 +224,8 @@ export function NotificationBell({
                   No tienes notificaciones
                 </p>
                 <p className="text-xs text-on-surface-variant">
-                  Aquí verás invitaciones de staff, alertas de stock, horarios y
-                  pedidos.
+                  Aquí verás invitaciones de equipo, alertas de stock, horarios
+                  y pedidos.
                 </p>
               </div>
             ) : (

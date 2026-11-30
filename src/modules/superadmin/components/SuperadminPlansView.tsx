@@ -280,11 +280,11 @@ export function SuperadminPlansView() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-on-surface tracking-tight">
-            Planes SaaS
+            Planes de suscripción
           </h1>
           <p className="text-sm text-on-surface-variant mt-1">
-            Crea, actualiza y controla la visibilidad comercial de los planes de
-            suscripción de NexoFood (incluye recarga inmediata de caché).
+            Crea, actualiza y controla la disponibilidad de los planes de
+            suscripción de NexoFood.
           </p>
         </div>
         <Button
@@ -312,7 +312,7 @@ export function SuperadminPlansView() {
         <KpiCard
           label="Públicos"
           value={plansQuery.isLoading ? "…" : activeCount}
-          emptyHint="Visibles en /api/v1/plans"
+          emptyHint="Disponibles para contratación"
           icon="visibility"
           accentColor="primary"
         />
@@ -468,7 +468,7 @@ export function SuperadminPlansView() {
                         </p>
                         <p className="mt-1 text-xs text-on-surface-variant max-w-sm">
                           {allPlans.length === 0
-                            ? "Crea el primer plan SaaS para habilitar suscripciones y onboarding."
+                            ? "Crea el primer plan para habilitar suscripciones y registro de restaurantes."
                             : "Cambia de pestaña o crea un nuevo plan comercial."}
                         </p>
                       </div>
@@ -568,7 +568,7 @@ export function SuperadminPlansView() {
           if (!savePlanMutation.isPending) setFormOpen(false);
         }}
         title={
-          editingPlanId ? "Editar plan de suscripción" : "Nuevo plan SaaS"
+          editingPlanId ? "Editar plan de suscripción" : "Nuevo plan de suscripción"
         }
         description="Define la tarifa en PEN, duración del ciclo y límite máximo de productos."
         size="md"
@@ -763,7 +763,7 @@ export function SuperadminPlansView() {
                 className="block text-xs text-on-surface-variant"
               >
                 {unlimitedProducts
-                  ? "Se enviará null (sin límite de productos en catálogo)."
+                  ? "Sin límite de productos en la carta."
                   : "Entero entre 1 y 1,000,000 productos."}
               </span>
 
@@ -850,7 +850,7 @@ export function SuperadminPlansView() {
           if (!toggleStatusMutation.isPending) setStatusTarget(null);
         }}
         title={
-          statusTarget?.isActive ? "Desactivar plan SaaS" : "Activar plan SaaS"
+          statusTarget?.isActive ? "Desactivar plan" : "Activar plan"
         }
         description="Controla si el plan aparece disponible para nuevas contrataciones."
         size="sm"

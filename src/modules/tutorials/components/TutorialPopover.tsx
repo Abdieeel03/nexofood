@@ -181,10 +181,8 @@ export function TutorialPopover({
             ref={closeBtnRef}
             type="button"
             onClick={() => closeTour(true)}
-            {...({
-              popovertarget: TUTORIAL_POPOVER_ID,
-              popovertargetaction: "hide",
-            } as Record<string, string>)}
+            popoverTarget={TUTORIAL_POPOVER_ID}
+            popoverTargetAction="hide"
             aria-label="Cerrar tutorial"
             className="h-8 w-8 rounded-lg text-on-surface-variant hover:text-on-surface hover:bg-surface-container flex items-center justify-center shrink-0 cursor-pointer transition-colors"
           >
@@ -291,10 +289,8 @@ export function TutorialPopover({
             <button
               type="button"
               onClick={() => closeTour(true)}
-              {...({
-                popovertarget: TUTORIAL_POPOVER_ID,
-                popovertargetaction: "hide",
-              } as Record<string, string>)}
+              popoverTarget={TUTORIAL_POPOVER_ID}
+              popoverTargetAction="hide"
               className="text-xs font-semibold text-on-surface-variant hover:text-on-surface underline underline-offset-2 cursor-pointer"
             >
               Explorar por mi cuenta

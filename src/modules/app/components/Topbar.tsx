@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -51,6 +51,11 @@ export function Topbar({
 
   const [switchError, setSwitchError] = useState<string | null>(null);
   const [togglingOpen, setTogglingOpen] = useState(false);
+  const isHydrated = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
 
   const canToggleOpen =
     Boolean(activeTenant?.isActive) && Boolean(user?.id) && activeTenant?.ownerId === user?.id;
@@ -290,7 +295,11 @@ export function Topbar({
 
         {activeTenant && (
           <a
-            href={buildStoreHref(activeTenant.slug)}
+            href={
+              isHydrated
+                ? buildStoreHref(activeTenant.slug)
+                : `/store/${encodeURIComponent(activeTenant.slug.trim().toLowerCase())}`
+            }
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-outline-variant/80 bg-surface-card text-xs sm:text-sm font-bold text-on-surface hover:border-primary hover:text-primary hover:bg-mint-subtle/40 transition-colors shrink-0"

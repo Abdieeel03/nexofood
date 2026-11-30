@@ -97,7 +97,7 @@ export function OrderCard({
         <article
           ref={provided.innerRef}
           {...provided.draggableProps}
-          className={`overflow-hidden rounded-2xl border bg-surface-card p-3.5 shadow-level-1 transition-shadow ${
+          className={`w-full min-w-0 overflow-hidden rounded-2xl border bg-surface-card p-3.5 shadow-level-1 transition-shadow ${
             snapshot.isDragging
               ? "border-primary shadow-level-2 ring-2 ring-primary/25"
               : "border-outline-variant/70 hover:border-outline"

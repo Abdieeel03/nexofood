@@ -49,6 +49,13 @@ const CANCELED_COLUMN: { id: OrderStatus; icon: string } = {
   icon: "cancel",
 };
 
+const FIFO_COLUMNS: ReadonlySet<OrderStatus> = new Set([
+  "PENDIENTE",
+  "EN_PREPARACION",
+  "LISTO_PARA_ENTREGA",
+  "EN_CAMINO",
+]);
+
 function explainDisallowedTransition(
   order: OrderResponse,
   targetStatus: OrderStatus
@@ -198,16 +205,23 @@ export function KanbanBoard({
 
       <DragDropContext onDragEnd={handleDragEnd}>
         <div className="overflow-x-auto pb-2">
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-flow-col xl:auto-cols-[minmax(310px,1fr)] gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-none xl:grid-flow-col xl:auto-cols-[minmax(310px,1fr)] gap-4 items-start">
             {columns.map((column) => {
               const meta = ORDER_STATUS_META[column.id];
-              const columnOrders = orders.filter((o) => o.status === column.id);
+              const isFifo = FIFO_COLUMNS.has(column.id);
+              const columnOrders = orders
+                .filter((o) => o.status === column.id)
+                .sort((a, b) => {
+                  const diff = Date.parse(a.createdAt) - Date.parse(b.createdAt);
+                  if (Number.isNaN(diff)) return 0;
+                  return isFifo ? diff : -diff;
+                });
 
               return (
                 <section
                   key={column.id}
                   aria-label={`Columna ${meta.label}`}
-                  className="flex flex-col rounded-2xl border border-outline-variant/70 bg-surface-container-low/70 p-3 min-h-[440px] min-w-[290px] sm:min-w-[310px] overflow-hidden"
+                  className="flex flex-col rounded-2xl border border-outline-variant/70 bg-surface-container-low/70 p-3 min-h-[440px] min-w-0 w-full overflow-hidden"
                 >
                 <div className="flex items-center justify-between gap-2 px-1.5 pb-3 mb-2 border-b border-outline-variant/50">
                   <div className="flex items-center gap-2 min-w-0">

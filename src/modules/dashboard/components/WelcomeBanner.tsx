@@ -31,6 +31,9 @@ function getBannerDescription(
   if (activeRole === "REPARTIDOR") {
     return "Revisa tus entregas asignadas, gestiona tus rutas de reparto y actualiza tu ubicación en tiempo real.";
   }
+  if (activeRole === "MESERO") {
+    return "Registra pedidos para mesa y controla el estado de los pedidos en salón o para llevar.";
+  }
   return "Consulta el estado operativo del restaurante en tiempo real.";
 }
 

@@ -11,7 +11,9 @@ import { getApiErrorMessage } from "@/lib/api-client";
 import { formatCurrencyPEN, formatDateTime } from "@/lib/format";
 import {
   canCancelOrderBackoffice,
+  DELIVERY_STATUS_META,
   DELIVERY_TYPE_META,
+  formatTableLabel,
   getAllowedNextStatuses,
   ORDER_STATUS_META,
   PAYMENT_STATUS_META,
@@ -20,6 +22,7 @@ import {
   canAssignDriver,
   canViewDeliveries,
   canViewLiveTracking,
+  canViewPaymentsAudit,
   isSuperAdmin,
 } from "@/lib/permissions";
 import type {
@@ -38,6 +41,7 @@ import {
   useUpdateOrderStatusMutation,
 } from "../mutations/use-order-mutations";
 import { AssignDriverModal } from "./AssignDriverModal";
+import { downloadReceiptPdf } from "@/modules/billing/lib/download-receipt-pdf";
 import { CancelOrderDialog } from "./CancelOrderDialog";
 import { NavigationLinksButton } from "./NavigationLinksButton";
 
@@ -75,9 +79,14 @@ function TicketAuditDrawerInner({
   onClose,
 }: TicketAuditDrawerProps) {
   const isOpen = Boolean(orderId && tenantId);
+  const showPaymentAudit = canViewPaymentsAudit(activeRole, systemRole);
 
   const detailQuery = useOrderDetailQuery(tenantId, orderId, isOpen);
-  const paymentQuery = useOrderPaymentQuery(tenantId, orderId, isOpen);
+  const paymentQuery = useOrderPaymentQuery(
+    tenantId,
+    orderId,
+    isOpen && showPaymentAudit
+  );
 
   const order = detailQuery.data ?? null;
   const canAssign = Boolean(
@@ -98,6 +107,7 @@ function TicketAuditDrawerInner({
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
   const [confirmReleaseOpen, setConfirmReleaseOpen] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [assignDriverModalOpen, setAssignDriverModalOpen] = useState(false);
 
   const driverSelectId = useId();
@@ -291,36 +301,91 @@ function TicketAuditDrawerInner({
                 >
                   {DELIVERY_TYPE_META[order.deliveryType].label}
                 </Badge>
+                {formatTableLabel(order.tableNumber) && (
+                  <Badge variant="success" size="md">
+                    {formatTableLabel(order.tableNumber)}
+                  </Badge>
+                )}
+                {order.deliveryStatus && (
+                  <Badge
+                    variant={DELIVERY_STATUS_META[order.deliveryStatus].variant}
+                    size="md"
+                    dot
+                  >
+                    {DELIVERY_STATUS_META[order.deliveryStatus].label}
+                  </Badge>
+                )}
+                {order.receiptNumber && (
+                  <Badge variant="success" size="md">
+                    {order.billingType === "FACTURA" ? "Factura" : "Boleta"} {order.receiptNumber}
+                  </Badge>
+                )}
+                {order.dni && (
+                  <Badge variant="neutral" size="md">
+                    DNI {order.dni}
+                  </Badge>
+                )}
                 {order.ruc && (
                   <Badge variant="neutral" size="md">
-                    RUC {order.ruc}
+                    RUC {order.ruc}{order.businessName ? ` · ${order.businessName}` : ""}
                   </Badge>
                 )}
               </div>
 
-              {order.deliveryType === "DELIVERY" &&
-                (canViewLiveTracking(activeRole, systemRole) ||
-                  canViewDeliveries(activeRole, systemRole)) && (
-                  <Link
-                    href={
-                      canViewLiveTracking(activeRole, systemRole)
-                        ? `/tracking?orderId=${order.id}`
-                        : "/orders/deliveries"
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  isLoading={downloadingPdf}
+                  icon="picture_as_pdf"
+                  onClick={async () => {
+                    setActionError(null);
+                    setDownloadingPdf(true);
+                    try {
+                      const resolvedTenantId = tenantId ?? order.tenantId;
+                      const file = `${order.receiptNumber || order.orderNumber}.pdf`;
+                      await downloadReceiptPdf(
+                        `/tenants/${encodeURIComponent(resolvedTenantId)}/orders/${encodeURIComponent(order.id)}/receipt.pdf`,
+                        file
+                      );
+                    } catch (err) {
+                      setActionError(getApiErrorMessage(err, "No se pudo descargar el ticket PDF."));
+                    } finally {
+                      setDownloadingPdf(false);
                     }
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary/20 transition-colors"
-                  >
-                    <Icon name="share_location" size={16} />
-                    <span>
-                      {canViewLiveTracking(activeRole, systemRole)
-                        ? "Ver seguimiento en vivo"
-                        : "Ir a Mis Entregas"}
-                    </span>
-                  </Link>
-                )}
+                  }}
+                >
+                  {order.receiptNumber ? "Descargar Comprobante PDF" : "Nota de Pedido PDF"}
+                </Button>
+                {order.deliveryType === "DELIVERY" &&
+                  (canViewLiveTracking(activeRole, systemRole) ||
+                    canViewDeliveries(activeRole, systemRole)) && (
+                    <Link
+                      href={
+                        canViewLiveTracking(activeRole, systemRole)
+                          ? `/tracking?orderId=${order.id}`
+                          : "/orders/deliveries"
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary/20 transition-colors"
+                    >
+                      <Icon name="share_location" size={16} />
+                      <span>
+                        {canViewLiveTracking(activeRole, systemRole)
+                          ? "Ver seguimiento en vivo"
+                          : "Ir a Mis Entregas"}
+                      </span>
+                    </Link>
+                  )}
+              </div>
             </div>
 
             {/* Datos del cliente, entrega y ETA */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div
+              className={`grid grid-cols-1 ${
+                showPaymentAudit ? "md:grid-cols-2" : ""
+              } gap-4`}
+            >
               <section
                 aria-label="Información del cliente y entrega"
                 className="rounded-2xl border border-outline-variant/60 bg-surface-card p-4 space-y-2.5"
@@ -410,6 +475,7 @@ function TicketAuditDrawerInner({
               </section>
 
               {/* Información de Pago */}
+              {showPaymentAudit && (
               <section
                 aria-label="Auditoría de pago"
                 className="rounded-2xl border border-outline-variant/60 bg-surface-card p-4 space-y-2.5"
@@ -505,6 +571,7 @@ function TicketAuditDrawerInner({
                   </dl>
                 )}
               </section>
+              )}
             </div>
 
             {order.notes && (

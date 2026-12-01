@@ -22,6 +22,12 @@ export const subscriptionPlanRequestSchema = z.object({
     .int("Los días de ciclo deben ser un entero")
     .min(1, "La duración mínima es 1 día")
     .max(3650, "La duración máxima es 3650 días"),
+  trialDays: z
+    .number({ error: "Los días de prueba deben ser un número entero" })
+    .int("Los días de prueba deben ser un entero")
+    .min(0, "Los días de prueba no pueden ser negativos")
+    .max(365, "Los días de prueba no pueden superar 365 días")
+    .optional(),
   maxProducts: z
     .number()
     .int("El límite de productos debe ser un entero")
@@ -42,6 +48,8 @@ export type SubscriptionPlanStatusRequest = z.infer<
 
 export const subscriptionCreateRequestSchema = z.object({
   planId: uuidSchema("ID de plan inválido"),
+  cardTokenId: z.string().trim().min(1, "El token de tarjeta es obligatorio"),
+  payerEmail: z.email("Correo electrónico inválido").optional(),
 });
 export type SubscriptionCreateRequest = z.infer<
   typeof subscriptionCreateRequestSchema
@@ -72,6 +80,8 @@ export const subscriptionPlanResponseSchema = z.object({
   name: z.string(),
   price: z.number(),
   billingCycleDays: z.number().int(),
+  trialDays: z.number().int().default(0),
+  hasTrial: z.boolean().optional(),
   maxProducts: z.number().int().nullable(),
   isActive: z.boolean(),
   createdAt: z.string(),

@@ -73,7 +73,7 @@ export function MembersDirectory({
   const invitations = invitationsQuery.data ?? [];
 
   const canAddAny = (
-    ["OWNER", "ADMIN", "COCINERO", "REPARTIDOR"] as TenantStaffRole[]
+    ["OWNER", "ADMIN", "COCINERO", "REPARTIDOR", "MESERO"] as TenantStaffRole[]
   ).some((role) => canAssignMemberRole(activeRole, role, systemRole));
 
   const handleCopyUserId = async (userId: string) => {
@@ -94,6 +94,7 @@ export function MembersDirectory({
   ).length;
   const kitchenCount = members.filter((m) => m.role === "COCINERO").length;
   const driversCount = members.filter((m) => m.role === "REPARTIDOR").length;
+  const waitersCount = members.filter((m) => m.role === "MESERO").length;
   const pendingInvitationsCount = invitations.filter(
     (inv) => inv.invitationStatus === "PENDING"
   ).length;
@@ -291,7 +292,7 @@ export function MembersDirectory({
       {/* Resumen del equipo por rol */}
       <section
         aria-label="Resumen de miembros por rol"
-        className="grid grid-cols-2 lg:grid-cols-4 gap-3"
+        className="grid grid-cols-2 lg:grid-cols-5 gap-3"
       >
         <div className="rounded-2xl border border-outline-variant/70 bg-surface-card p-4 shadow-level-1">
           <p className="text-xs font-bold uppercase tracking-wide text-on-surface-variant">
@@ -338,6 +339,18 @@ export function MembersDirectory({
           </p>
           <p className="text-xs text-on-surface-variant">
             Flota de delivery
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-outline-variant/70 bg-surface-card p-4 shadow-level-1">
+          <p className="text-xs font-bold uppercase tracking-wide text-on-surface-variant">
+            Meseros
+          </p>
+          <p className="mt-1 text-2xl font-extrabold text-on-surface tabular-nums">
+            {waitersCount}
+          </p>
+          <p className="text-xs text-on-surface-variant">
+            Atención en salón
           </p>
         </div>
       </section>

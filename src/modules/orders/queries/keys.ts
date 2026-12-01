@@ -22,6 +22,12 @@ export const ordersKeys = {
     [...ordersKeys.tenant(tenantId), "driver"] as const,
   driverOrders: (tenantId: string, status?: DriverOrderStatus) =>
     [...ordersKeys.driverRoot(tenantId), status ?? "ALL"] as const,
+  driverAvailability: (tenantId: string) =>
+    [...ordersKeys.driverRoot(tenantId), "availability"] as const,
+  driverOffers: (tenantId: string) =>
+    [...ordersKeys.driverRoot(tenantId), "offers"] as const,
+  dispatchOverview: (tenantId: string) =>
+    [...ordersKeys.tenant(tenantId), "dispatch", "overview"] as const,
   drivers: (tenantId: string) =>
     [...ordersKeys.tenant(tenantId), "drivers"] as const,
 };

@@ -9,6 +9,7 @@ import { Pagination } from "@/components/ui/Pagination";
 import { formatCurrencyPEN, formatDateTime } from "@/lib/format";
 import {
   DELIVERY_TYPE_META,
+  formatTableLabel,
   getAllowedNextStatuses,
   ORDER_STATUS_META,
 } from "@/lib/order-state-machine";
@@ -111,11 +112,19 @@ export function OrdersTableView({
       header: "Modalidad",
       render: (order) => {
         const meta = DELIVERY_TYPE_META[order.deliveryType];
+        const tableLabel = formatTableLabel(order.tableNumber);
         return (
           <div className="space-y-1">
-            <Badge variant={meta.variant} size="sm">
-              {meta.label}
-            </Badge>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant={meta.variant} size="sm">
+                {meta.label}
+              </Badge>
+              {tableLabel && (
+                <Badge variant="success" size="sm">
+                  {tableLabel}
+                </Badge>
+              )}
+            </div>
             {order.deliveryType === "DELIVERY" && (
               <p className="text-xs text-on-surface-variant">
                 {order.deliveryStaffName || "Sin repartidor"}

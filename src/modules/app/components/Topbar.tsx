@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Icon } from "@/components/ui/Icon";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { ShareStoreDialog } from "@/components/ui/ShareStoreDialog";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import { tenantResponseSchema, type TenantResponse } from "@/schemas/tenant.schema";
 import { formatScheduleRange } from "@/lib/format";
@@ -17,6 +18,7 @@ import {
 } from "@/lib/permissions";
 import { buildStoreHref } from "@/lib/store-url";
 import { NotificationBell } from "@/modules/notifications";
+import { useTenantRealtime } from "@/modules/realtime";
 import { useOptionalTutorial } from "@/modules/tutorials";
 import { useSessionTenant } from "./SessionTenantProvider";
 
@@ -48,9 +50,12 @@ export function Topbar({
     refreshTenant,
   } = useSessionTenant();
   const tutorial = useOptionalTutorial();
+  const { status: realtimeStatus, reconnect: reconnectRealtime } =
+    useTenantRealtime();
 
   const [switchError, setSwitchError] = useState<string | null>(null);
   const [togglingOpen, setTogglingOpen] = useState(false);
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const isHydrated = useSyncExternalStore(
     () => () => {},
     () => true,
@@ -113,7 +118,8 @@ export function Topbar({
   };
 
   return (
-    <header className="min-h-16 bg-surface-card/95 backdrop-blur-md border-b border-outline-variant/50 px-4 md:px-6 py-2 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
+    <>
+      <header className="min-h-16 bg-surface-card/95 backdrop-blur-md border-b border-outline-variant/50 px-4 md:px-6 py-2 flex flex-wrap items-center justify-between gap-3 sticky top-0 z-20">
       {/* Left section: mobile hamburger & active tenant status */}
       <div className="flex items-center gap-3 min-w-0">
         {onOpenMobileSidebar && (
@@ -211,6 +217,38 @@ export function Topbar({
 
       {/* Right section: optional restaurant switcher + tutorial + store link + notifications */}
       <div className="flex items-center gap-2.5">
+        {activeTenant && realtimeStatus !== "idle" && (
+          realtimeStatus === "disconnected" ? (
+            <button
+              type="button"
+              onClick={reconnectRealtime}
+              title="Reintentar conexión en tiempo real"
+              className="cursor-pointer rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            >
+              <Badge variant="neutral" dot size="sm">
+                Sin conexión
+              </Badge>
+            </button>
+          ) : (
+            <Badge
+              variant={realtimeStatus === "connected" ? "success" : "warning"}
+              dot
+              size="sm"
+              className={
+                realtimeStatus === "connecting" || realtimeStatus === "reconnecting"
+                  ? "animate-pulse"
+                  : ""
+              }
+            >
+              {realtimeStatus === "connected"
+                ? "En vivo"
+                : realtimeStatus === "connecting"
+                  ? "Conectando..."
+                  : "Reconectando..."}
+            </Badge>
+          )
+        )}
+
         {actions}
 
         {tutorial?.availableTour && (
@@ -294,19 +332,31 @@ export function Topbar({
           )}
 
         {activeTenant && (
-          <a
-            href={
-              isHydrated
-                ? buildStoreHref(activeTenant.slug)
-                : `/store/${encodeURIComponent(activeTenant.slug.trim().toLowerCase())}`
-            }
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-outline-variant/80 bg-surface-card text-xs sm:text-sm font-bold text-on-surface hover:border-primary hover:text-primary hover:bg-mint-subtle/40 transition-colors shrink-0"
-          >
-            <Icon name="storefront" size={18} className="text-primary shrink-0" />
-            <span>Ver tienda</span>
-          </a>
+          <>
+            <button
+              type="button"
+              onClick={() => setShareDialogOpen(true)}
+              aria-label="Compartir local"
+              title="Compartir local"
+              className="inline-flex items-center gap-2 px-3 sm:px-3.5 py-2 rounded-xl border border-outline-variant/80 bg-surface-card text-xs sm:text-sm font-bold text-on-surface hover:border-primary hover:text-primary hover:bg-mint-subtle/40 transition-colors shrink-0 cursor-pointer"
+            >
+              <Icon name="share" size={18} className="text-primary shrink-0" />
+              <span className="hidden sm:inline">Compartir</span>
+            </button>
+            <a
+              href={
+                isHydrated
+                  ? buildStoreHref(activeTenant.slug)
+                  : `/store/${encodeURIComponent(activeTenant.slug.trim().toLowerCase())}`
+              }
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-outline-variant/80 bg-surface-card text-xs sm:text-sm font-bold text-on-surface hover:border-primary hover:text-primary hover:bg-mint-subtle/40 transition-colors shrink-0"
+            >
+              <Icon name="storefront" size={18} className="text-primary shrink-0" />
+              <span>Ver tienda</span>
+            </a>
+          </>
         )}
 
         <NotificationBell
@@ -323,6 +373,16 @@ export function Topbar({
           {switchError}
         </p>
       )}
-    </header>
+      </header>
+
+      {activeTenant && (
+        <ShareStoreDialog
+          open={shareDialogOpen}
+          onClose={() => setShareDialogOpen(false)}
+          storeName={activeTenant.name}
+          storeSlug={activeTenant.slug}
+        />
+      )}
+    </>
   );
 }

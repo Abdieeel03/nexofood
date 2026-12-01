@@ -59,8 +59,10 @@ export function SubscriptionManager() {
     message: string;
   } | null>(null);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
-  const [cardModalPlan, setCardModalPlan] =
-    useState<SubscriptionPlanResponse | null>(null);
+  const [cardModalState, setCardModalState] = useState<{
+    plan: SubscriptionPlanResponse;
+    mode: "checkout" | "trial";
+  } | null>(null);
   const [redirectingPlanId, setRedirectingPlanId] = useState<string | null>(
     null
   );
@@ -132,28 +134,18 @@ export function SubscriptionManager() {
     },
   });
 
-  const startTrialMutation = useMutation({
-    mutationFn: (planId: string) =>
-      apiClient.post<SubscriptionResponse>(
-        "/subscriptions",
-        cleanPayload({ planId }),
-        { schema: subscriptionResponseSchema }
-      ),
-    onSuccess: async (sub) => {
+  const handleTrialSuccess = useCallback(
+    async (sub: SubscriptionResponse) => {
       queryClient.setQueryData(["subscriptions", "me"], sub);
       await refreshTenant();
+      setCardModalState(null);
       setFeedback({
         type: "success",
-        message: `Prueba gratuita iniciada para ${sub.plan.name}.`,
+        message: `¡Prueba gratuita de ${sub.plan.trialDays} días iniciada para ${sub.plan.name}! No se realizó ningún cobro hoy; el primer cobro será el ${formatDate(sub.endDate)} si no cancelas antes.`,
       });
     },
-    onError: (err) => {
-      setFeedback({
-        type: "danger",
-        message: getApiErrorMessage(err, "No se pudo iniciar la prueba gratuita."),
-      });
-    },
-  });
+    [queryClient, refreshTenant]
+  );
 
   const handleCheckoutCompleted = useCallback(
     async (
@@ -173,7 +165,7 @@ export function SubscriptionManager() {
           refreshTenant(),
         ]);
 
-        setCardModalPlan(null);
+        setCardModalState(null);
         const planLabel = plan?.name ? ` al plan ${plan.name}` : "";
         setFeedback(
           isActivated
@@ -282,10 +274,13 @@ export function SubscriptionManager() {
   const isAuthorizedActive =
     sub?.status === "ACTIVE" && sub.mpPreapprovalStatus === "authorized";
 
-  const canCancel =
+  const canStartTrial = !sub || sub.status === "PENDING";
+
+  const canCancel = Boolean(
     sub &&
-    (sub.status === "TRIAL" ||
-      (sub.status === "ACTIVE" && !sub.cancelAtPeriodEnd));
+      (sub.status === "TRIAL" || sub.status === "ACTIVE") &&
+      !sub.cancelAtPeriodEnd
+  );
 
   const paymentColumns: DataTableColumn<SubscriptionPaymentResponse>[] = [
     {
@@ -441,12 +436,14 @@ export function SubscriptionManager() {
             )}
           </div>
 
-          {sub.cancelAtPeriodEnd && sub.status === "ACTIVE" && (
-            <Alert variant="warning" title="Cancelación programada">
-              Tu renovación automática está detenida. Tu restaurante permanecerá
-              activo hasta el <strong>{formatDate(sub.endDate)}</strong>.
-            </Alert>
-          )}
+          {sub.cancelAtPeriodEnd &&
+            (sub.status === "ACTIVE" || sub.status === "TRIAL") && (
+              <Alert variant="warning" title="Cancelación programada">
+                Tu renovación automática está detenida y no se realizarán cobros
+                adicionales. Tu restaurante permanecerá activo hasta el{" "}
+                <strong>{formatDate(sub.endDate)}</strong>.
+              </Alert>
+            )}
 
           {sub.status === "PENDING" && sub.mpPreapprovalId && (
             <Alert variant="info" title="Autorización pendiente en Mercado Pago">
@@ -493,10 +490,10 @@ export function SubscriptionManager() {
           </h2>
           <p className="text-sm text-on-surface-variant">
             {sub?.status === "TRIAL"
-              ? "Actualiza tu prueba gratuita a un plan pagado con Mercado Pago; el primer cobro se diferirá hasta el fin de tu prueba."
+              ? "Puedes cambiar de plan o actualizar tu tarjeta; el primer cobro se diferirá hasta el fin de tu prueba."
               : isAuthorizedActive
-                ? "Ya cuentas con una suscripción activa y autorizada en Mercado Pago."
-                : "Selecciona un plan para iniciar o renovar tu suscripción."}
+                ? "Ya cuentas con una suscripción activa. Si cambias de plan, el ajuste aplicará respetando los límites de tu catálogo."
+                : "Selecciona un plan para iniciar tu prueba gratuita (si aplica) o contratar mediante Mercado Pago."}
           </p>
         </div>
 
@@ -509,6 +506,8 @@ export function SubscriptionManager() {
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {plans.map((plan) => {
               const isCurrent = sub?.plan.id === plan.id;
+              const isCurrentAuthorized =
+                isAuthorizedActive && isCurrent && !sub?.cancelAtPeriodEnd;
               return (
                 <div
                   key={plan.id}
@@ -519,15 +518,22 @@ export function SubscriptionManager() {
                   }`}
                 >
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-base font-extrabold text-on-surface">
                         {plan.name}
                       </h3>
-                      {isCurrent && (
-                        <Badge variant="primary" size="sm">
-                          Actual
-                        </Badge>
-                      )}
+                      <div className="flex items-center gap-1.5">
+                        {plan.trialDays > 0 && (
+                          <Badge variant="info" size="sm">
+                            {plan.trialDays} días gratis
+                          </Badge>
+                        )}
+                        {isCurrent && (
+                          <Badge variant="primary" size="sm">
+                            Actual
+                          </Badge>
+                        )}
+                      </div>
                     </div>
                     <p className="text-2xl font-extrabold text-primary tabular-nums">
                       {formatCurrencyPEN(plan.price)}
@@ -547,17 +553,29 @@ export function SubscriptionManager() {
                   </div>
 
                   <div className="flex flex-col gap-2 pt-2 border-t border-outline-variant/40">
-                    {(!sub ||
-                      (sub.status !== "TRIAL" && sub.status !== "ACTIVE")) && (
+                    {canStartTrial && plan.trialDays > 0 && (
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         fullWidth
-                        isLoading={startTrialMutation.isPending}
-                        onClick={() => startTrialMutation.mutate(plan.id)}
+                        icon="rocket_launch"
+                        iconPosition="left"
+                        disabled={paymentConfig.isLoading}
+                        onClick={() => {
+                          setFeedback(null);
+                          if (!paymentConfig.cardPaymentsEnabled) {
+                            setFeedback({
+                              type: "danger",
+                              message:
+                                "El registro de tarjeta con Mercado Pago no está habilitado en este entorno para iniciar el período de prueba.",
+                            });
+                            return;
+                          }
+                          setCardModalState({ plan, mode: "trial" });
+                        }}
                       >
-                        Iniciar prueba gratuita
+                        Iniciar prueba gratis ({plan.trialDays} días)
                       </Button>
                     )}
 
@@ -566,8 +584,8 @@ export function SubscriptionManager() {
                       variant="primary"
                       size="sm"
                       fullWidth
-                      icon={!isAuthorizedActive ? "credit_card" : undefined}
-                      disabled={isAuthorizedActive || paymentConfig.isLoading}
+                      icon={!isCurrentAuthorized ? "credit_card" : undefined}
+                      disabled={isCurrentAuthorized || paymentConfig.isLoading}
                       isLoading={
                         !paymentConfig.cardPaymentsEnabled &&
                         checkoutMutation.isPending &&
@@ -576,7 +594,7 @@ export function SubscriptionManager() {
                       onClick={() => {
                         setFeedback(null);
                         if (paymentConfig.cardPaymentsEnabled) {
-                          setCardModalPlan(plan);
+                          setCardModalState({ plan, mode: "checkout" });
                           return;
                         }
                         checkoutMutation.mutate(
@@ -595,15 +613,19 @@ export function SubscriptionManager() {
                         );
                       }}
                     >
-                      {isAuthorizedActive
-                        ? "Plan ya autorizado"
-                        : paymentConfig.cardPaymentsEnabled
-                          ? sub?.status === "TRIAL"
-                            ? "Activar con tarjeta"
-                            : "Suscribirse con tarjeta"
-                          : sub?.status === "TRIAL"
-                            ? "Activar con Mercado Pago"
-                            : "Suscribirse con Mercado Pago"}
+                      {isCurrentAuthorized
+                        ? "Plan actual activo"
+                        : isAuthorizedActive && !isCurrent
+                          ? "Cambiar a este plan"
+                          : sub?.status === "TRIAL" && !isCurrent
+                            ? "Cambiar a este plan"
+                            : paymentConfig.cardPaymentsEnabled
+                              ? sub?.status === "TRIAL"
+                                ? "Actualizar tarjeta"
+                                : "Suscribirse con tarjeta"
+                              : sub?.status === "TRIAL"
+                                ? "Activar con Mercado Pago"
+                                : "Suscribirse con Mercado Pago"}
                     </Button>
                   </div>
                 </div>
@@ -666,29 +688,25 @@ export function SubscriptionManager() {
           </>
         }
       >
-        {sub?.status === "TRIAL" ? (
-          <Alert variant="warning" title="Desactivación inmediata">
-            Tu suscripción se encuentra en período de prueba gratuita.
-            Al cancelar, pasará de inmediato a estado <strong>Cancelada</strong>{" "}
-            y tu restaurante vinculado se desactivará automáticamente.
-          </Alert>
-        ) : (
-          <Alert variant="info" title="Cancelación al final del período">
-            Se cancelará la recurrencia en Mercado Pago, pero tu restaurante
-            seguirá operando hasta el{" "}
-            <strong>{formatDate(sub?.endDate)}</strong>.
-          </Alert>
-        )}
+        <Alert variant="info" title="Cancelación al final del período">
+          Se cancelará el cobro automático en Mercado Pago, pero tu restaurante
+          seguirá operando con normalidad hasta el{" "}
+          <strong>{formatDate(sub?.endDate)}</strong>.
+        </Alert>
       </Dialog>
 
       <SubscriptionCardFormModal
-        open={Boolean(cardModalPlan)}
-        plan={cardModalPlan}
+        open={Boolean(cardModalState)}
+        plan={cardModalState?.plan ?? null}
+        mode={cardModalState?.mode ?? "checkout"}
         publicKey={paymentConfig.publicKey}
         defaultEmail={user.email}
-        isTrialUpgrade={sub?.status === "TRIAL"}
-        onClose={() => setCardModalPlan(null)}
+        isTrialUpgrade={
+          cardModalState?.mode !== "trial" && sub?.status === "TRIAL"
+        }
+        onClose={() => setCardModalState(null)}
         onCheckoutSuccess={handleCheckoutCompleted}
+        onTrialSuccess={handleTrialSuccess}
         onFallbackRedirect={handleFallbackRedirect}
         isRedirectPending={checkoutMutation.isPending}
       />

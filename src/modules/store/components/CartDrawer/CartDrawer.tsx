@@ -25,6 +25,7 @@ import {
   useStorefrontMenuQuery,
   useTenantBySlugQuery,
 } from "../../queries/use-storefront-catalog-queries";
+import { DeliveryPromoCard } from "../DeliveryPromoCard/DeliveryPromoCard";
 
 export const CartDrawer: React.FC = () => {
   const isOpen = useStoreUi((s) => s.isCartOpen);
@@ -423,6 +424,18 @@ const CartDrawerBody: React.FC<CartDrawerBodyProps> = ({
       </div>
 
       <div className="shrink-0 px-5 py-4 border-t border-outline-variant/50 bg-surface-container-low space-y-3">
+        <DeliveryPromoCard
+          freeDeliveryMinSubtotal={
+            tenant?.freeDeliveryMinSubtotal ?? menu?.freeDeliveryMinSubtotal
+          }
+          maxDeliveryFee={tenant?.maxDeliveryFee ?? menu?.maxDeliveryFee}
+          cartSubtotal={cart.total}
+          deliveryEnabled={
+            (menu?.deliveryEnabled ?? tenant?.deliveryEnabled ?? true) !== false
+          }
+          variant="compact"
+        />
+
         <dl className="space-y-1.5 text-sm">
           <div className="flex items-center justify-between font-extrabold text-base text-on-surface">
             <dt>Subtotal productos</dt>

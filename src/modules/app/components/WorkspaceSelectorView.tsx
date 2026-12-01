@@ -25,6 +25,8 @@ const ROLE_PERMISSION_DESCRIPTIONS: Record<TenantStaffRole, string> = {
     "Acceso directo a la cola de cocina (KDS) para preparar y marcar pedidos listos.",
   REPARTIDOR:
     "Vista de entregas asignadas, rutas de entrega y ubicación en vivo para clientes.",
+  MESERO:
+    "Registro de pedidos para mesa y seguimiento de pedidos en salón o para llevar.",
 };
 
 const ROLE_ICONS: Record<TenantStaffRole, string> = {
@@ -32,6 +34,7 @@ const ROLE_ICONS: Record<TenantStaffRole, string> = {
   ADMIN: "manage_accounts",
   COCINERO: "skillet",
   REPARTIDOR: "two_wheeler",
+  MESERO: "room_service",
 };
 
 export function WorkspaceSelectorView() {

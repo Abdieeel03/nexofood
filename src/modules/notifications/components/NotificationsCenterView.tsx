@@ -44,6 +44,8 @@ const ALL_NOTIFICATION_TYPES: NotificationType[] = [
   "SUBSCRIPTION_EXPIRING_SOON",
   "NEW_ORDER_RECEIVED",
   "ORDER_STATUS_CHANGED",
+  "DELIVERY_QUEUE_OFFER",
+  "DELIVERY_ASSIGNED",
 ];
 
 export interface NotificationsCenterViewProps {

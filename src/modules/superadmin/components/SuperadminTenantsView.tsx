@@ -1042,6 +1042,10 @@ export function SuperadminTenantsView({
                   <dd className="mt-1 font-semibold text-on-surface tabular-nums">
                     {tenant.deliveryRadiusKm.toFixed(2)} km ·{" "}
                     {formatCurrencyPEN(tenant.defaultDeliveryFee)}
+                    {tenant.maxDeliveryFee !== null &&
+                      ` (máx. ${formatCurrencyPEN(tenant.maxDeliveryFee)})`}
+                    {tenant.freeDeliveryMinSubtotal !== null &&
+                      ` · Gratis ≥ ${formatCurrencyPEN(tenant.freeDeliveryMinSubtotal)}`}
                   </dd>
                 </div>
                 <div className="rounded-xl border border-outline-variant/60 p-4">

@@ -11,9 +11,11 @@ import {
   orderAssignStaffRequestSchema,
   orderResponseSchema,
   orderStatusUpdateRequestSchema,
+  tableOrderCreateRequestSchema,
   type OrderAssignStaffRequest,
   type OrderResponse,
   type OrderStatusUpdateRequest,
+  type TableOrderCreateRequest,
 } from "@/schemas/order.schema";
 import { paymentResponseSchema, type PaymentResponse } from "@/schemas/payment.schema";
 import {
@@ -26,6 +28,8 @@ export interface OrdersListParams {
   deliveryType?: DeliveryType;
   fromDate?: string;
   toDate?: string;
+  deliveredFrom?: string;
+  search?: string;
   page?: number;
   size?: number;
   sort?: string;
@@ -47,6 +51,8 @@ export async function fetchOrders(
         deliveryType: params.deliveryType,
         fromDate: params.fromDate,
         toDate: params.toDate,
+        deliveredFrom: params.deliveredFrom,
+        search: params.search?.trim() || undefined,
         page: params.page ?? 0,
         size: params.size ?? 20,
         sort: params.sort ?? "createdAt,desc",
@@ -146,6 +152,23 @@ export async function releasePendingOrder(
   return apiClient.post<OrderResponse>(
     `/tenants/${tenantId}/orders/${orderId}/release`,
     undefined,
+    {
+      schema: orderResponseSchema,
+    }
+  );
+}
+
+/**
+ * Registra un nuevo pedido para mesa en salón (`POST /tenants/{tenantId}/orders/table`).
+ */
+export async function createTableOrder(
+  tenantId: string,
+  payload: TableOrderCreateRequest
+): Promise<OrderResponse> {
+  const parsed = tableOrderCreateRequestSchema.parse(payload);
+  return apiClient.post<OrderResponse>(
+    `/tenants/${tenantId}/orders/table`,
+    cleanPayload(parsed),
     {
       schema: orderResponseSchema,
     }

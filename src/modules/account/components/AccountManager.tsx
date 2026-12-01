@@ -266,6 +266,12 @@ export function AccountManager({
         shouldDirty: true,
       });
     },
+    onAddressTextResolved: (displayName) => {
+      addressForm.setValue("addressLine", displayName, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+    },
   });
 
   const openCreateAddress = () => {
@@ -1171,74 +1177,30 @@ export function AccountManager({
             </div>
           </div>
 
-          <div>
-            <label
-              htmlFor={`${baseId}-addr-line`}
-              className="block text-sm font-semibold text-on-surface mb-1"
-            >
-              Dirección completa <span aria-hidden="true">*</span>
-            </label>
-            <textarea
-              id={`${baseId}-addr-line`}
-              rows={2}
-              required
-              maxLength={255}
-              autoComplete="street-address"
-              placeholder="Av. Las Palmeras 123, Los Olivos"
-              aria-invalid={Boolean(addressForm.formState.errors.addressLine)}
-              aria-describedby={
-                addressForm.formState.errors.addressLine
-                  ? `${baseId}-addr-line-error`
-                  : undefined
-              }
-              {...addressForm.register("addressLine")}
-              className={inputClass}
-            />
-            {addressGeocode.isGeocoding ? (
-              <p
-                role="status"
-                className="mt-1 flex items-center gap-1.5 text-xs text-on-surface-variant"
-              >
-                <Icon name="sync" size={14} className="animate-spin" />
-                <span>Ubicando dirección en el mapa...</span>
-              </p>
-            ) : addressGeocode.isManuallyAdjusted ? (
-              <p className="mt-1 text-xs text-on-surface-variant">
-                Punto ajustado manualmente en el mapa (tu dirección escrita se
-                mantiene intacta).
-              </p>
-            ) : addressGeocode.lastMatchedDisplayName ? (
-              <p className="mt-1 text-xs text-on-surface-variant">
-                El mapa se ubicó según tu dirección. Si deseas, puedes mover el
-                marcador para afinar el punto exacto sin cambiar la dirección
-                escrita.
-              </p>
-            ) : null}
-            {(watchedAddressLine?.trim().length ?? 0) >= 5 && (
-              <button
-                type="button"
-                onClick={() => void addressGeocode.syncFromAddressNow()}
-                className="mt-1.5 text-xs font-semibold text-primary hover:underline cursor-pointer"
-              >
-                Ubicar en el mapa según dirección
-              </button>
-            )}
-            {addressForm.formState.errors.addressLine && (
-              <p
-                id={`${baseId}-addr-line-error`}
-                className="mt-1 flex items-center gap-1 text-xs font-semibold text-error"
-              >
-                <Icon name="error" size={14} />
-                <span>{addressForm.formState.errors.addressLine.message}</span>
-              </p>
-            )}
-          </div>
-
           <MapPicker
             latitude={addressLat}
             longitude={addressLng}
-            heightClassName="h-64"
-            onChange={({ latitude, longitude }) => {
+            addressInputId={`${baseId}-addr-line`}
+            addressRequired
+            addressValue={watchedAddressLine ?? ""}
+            onAddressChange={(val) =>
+              addressForm.setValue("addressLine", val, {
+                shouldValidate: true,
+                shouldDirty: true,
+              })
+            }
+            onAddressSearch={() => void addressGeocode.syncFromAddressNow()}
+            addressSuggestions={addressGeocode.suggestions}
+            onSelectSuggestion={addressGeocode.selectSuggestion}
+            onClearSuggestions={addressGeocode.clearSuggestions}
+            addressPlaceholder="Ej. Av. Las Palmeras 123, Los Olivos"
+            isSearchingAddress={addressGeocode.isGeocoding}
+            isReverseGeocoding={addressGeocode.isReverseGeocoding}
+            geocodeError={addressGeocode.geocodeError}
+            addressError={addressForm.formState.errors.addressLine?.message}
+            label="Dirección y ubicación en el mapa"
+            heightClassName="h-72 sm:h-80"
+            onChange={({ latitude, longitude }, meta) => {
               addressForm.setValue("latitude", latitude, {
                 shouldValidate: true,
                 shouldDirty: true,
@@ -1248,6 +1210,14 @@ export function AccountManager({
                 shouldDirty: true,
               });
               addressGeocode.markManuallyAdjusted();
+              void addressGeocode.resolveAddressFromCoords(
+                latitude,
+                longitude,
+                {
+                  force:
+                    meta?.source === "click" || meta?.source === "geolocation",
+                }
+              );
             }}
           />
 

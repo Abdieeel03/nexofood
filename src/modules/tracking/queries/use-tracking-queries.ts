@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useTenantRealtime } from "@/modules/realtime";
 import { fetchDriverOrderTracking } from "@/modules/orders/services/driver.service";
 import type { DeliveryTrackingResponse } from "@/schemas/tracking.schema";
 import { trackingKeys } from "./keys";
@@ -14,12 +15,14 @@ export function useActiveDeliveriesQuery(
   enabled = true,
   isStreamConnected = false
 ) {
+  const { isConnected: isWsConnected } = useTenantRealtime();
+  const effectiveConnected = isStreamConnected || isWsConnected;
   return useQuery<DeliveryTrackingResponse[], Error>({
     queryKey: trackingKeys.active(tenantId ?? ""),
     queryFn: ({ signal }) => fetchActiveDeliveries(tenantId!, signal),
     enabled: Boolean(tenantId) && enabled,
-    staleTime: isStreamConnected ? 30_000 : 10_000,
-    refetchInterval: isStreamConnected ? false : 45_000,
+    staleTime: effectiveConnected ? 30_000 : 10_000,
+    refetchInterval: effectiveConnected ? false : 45_000,
   });
 }
 
@@ -30,14 +33,16 @@ export function useOrderTrackingQuery(
   enabled = true,
   isStreamConnected = false
 ) {
+  const { isConnected: isWsConnected } = useTenantRealtime();
+  const effectiveConnected = isStreamConnected || isWsConnected;
   return useQuery<DeliveryTrackingResponse, Error>({
     queryKey: trackingKeys.order(tenantId ?? "", orderId ?? "", includeHistory),
     queryFn: ({ signal }) =>
       fetchOrderTracking(tenantId!, orderId!, includeHistory, signal),
     enabled: Boolean(tenantId && orderId) && enabled,
-    staleTime: isStreamConnected ? 30_000 : 5_000,
+    staleTime: effectiveConnected ? 30_000 : 5_000,
     refetchInterval: (query) => {
-      if (isStreamConnected) return false;
+      if (effectiveConnected) return false;
       const data = query.state.data;
       if (data && !data.trackingActive) {
         return false;
@@ -54,6 +59,7 @@ export function useDriverOrderTrackingQuery(
   includeHistory = false,
   enabled = true
 ) {
+  const { isConnected: isWsConnected } = useTenantRealtime();
   return useQuery<DeliveryTrackingResponse, Error>({
     queryKey: trackingKeys.driverOrder(
       tenantId ?? "",
@@ -63,8 +69,9 @@ export function useDriverOrderTrackingQuery(
     queryFn: ({ signal }) =>
       fetchDriverOrderTracking(tenantId!, orderId!, includeHistory, signal),
     enabled: Boolean(tenantId && orderId) && enabled,
-    staleTime: 5_000,
+    staleTime: isWsConnected ? 30_000 : 5_000,
     refetchInterval: (query) => {
+      if (isWsConnected) return false;
       const data = query.state.data;
       if (data && !data.trackingActive) {
         return false;

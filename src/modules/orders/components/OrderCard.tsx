@@ -10,7 +10,9 @@ import { Icon } from "@/components/ui/Icon";
 import { getApiErrorMessage } from "@/lib/api-client";
 import { formatCurrencyPEN } from "@/lib/format";
 import {
+  DELIVERY_STATUS_META,
   DELIVERY_TYPE_META,
+  formatTableLabel,
   getAllowedNextStatuses,
   ORDER_STATUS_META,
 } from "@/lib/order-state-machine";
@@ -55,6 +57,7 @@ export function OrderCard({
   onSelect,
 }: OrderCardProps) {
   const deliveryMeta = DELIVERY_TYPE_META[order.deliveryType];
+  const tableLabel = formatTableLabel(order.tableNumber);
   const allowedNext = getAllowedNextStatuses(
     order,
     activeRole,
@@ -63,6 +66,7 @@ export function OrderCard({
   ).filter((st) => st !== "CANCELADO");
 
   const primaryNext = allowedNext[0] ?? null;
+  const isDragDisabled = activeRole === "MESERO" && allowedNext.length === 0;
   const visibleItems = order.items.slice(0, 3);
   const extraItemsCount = Math.max(0, order.items.length - visibleItems.length);
   const canReleasePending =
@@ -70,6 +74,18 @@ export function OrderCard({
     (isSuperAdmin(systemRole) ||
       activeRole === "OWNER" ||
       activeRole === "ADMIN");
+
+  const isCompleted =
+    order.status === "ENTREGADO" || order.status === "CANCELADO";
+  const completionTimeLabel = (() => {
+    if (!isCompleted || !order.updatedAt) return null;
+    const date = new Date(order.updatedAt);
+    if (Number.isNaN(date.getTime())) return null;
+    return new Intl.DateTimeFormat("es-PE", {
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(date);
+  })();
 
   const [confirmReleaseOpen, setConfirmReleaseOpen] = useState(false);
   const [releaseError, setReleaseError] = useState<string | null>(null);
@@ -92,7 +108,11 @@ export function OrderCard({
 
   return (
     <>
-      <Draggable draggableId={order.id} index={index}>
+      <Draggable
+        draggableId={order.id}
+        index={index}
+        isDragDisabled={isDragDisabled}
+      >
       {(provided, snapshot) => (
         <article
           ref={provided.innerRef}
@@ -105,21 +125,37 @@ export function OrderCard({
         >
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-1.5 min-w-0">
-              <div
-                {...provided.dragHandleProps}
-                aria-label={`Arrastrar pedido ${order.orderNumber}`}
-                className="cursor-grab active:cursor-grabbing p-1 -ml-1 rounded-lg text-outline hover:text-on-surface hover:bg-surface-container-low"
-              >
-                <Icon name="drag_indicator" size={18} />
-              </div>
+              {!isDragDisabled && (
+                <div
+                  {...provided.dragHandleProps}
+                  aria-label={`Arrastrar pedido ${order.orderNumber}`}
+                  className="cursor-grab active:cursor-grabbing p-1 -ml-1 rounded-lg text-outline hover:text-on-surface hover:bg-surface-container-low"
+                >
+                  <Icon name="drag_indicator" size={18} />
+                </div>
+              )}
               <span className="text-sm font-extrabold text-on-surface tabular-nums truncate">
                 {order.orderNumber}
               </span>
             </div>
 
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-on-surface-variant tabular-nums shrink-0">
-              <Icon name="schedule" size={14} className="text-outline" />
-              <span>{formatElapsedDuration(order.createdAt, nowMs)}</span>
+            <span
+              title={
+                completionTimeLabel
+                  ? `Culminado a las ${completionTimeLabel}`
+                  : undefined
+              }
+              className="inline-flex items-center gap-1 text-xs font-semibold text-on-surface-variant tabular-nums shrink-0"
+            >
+              <Icon
+                name={isCompleted ? "event_available" : "schedule"}
+                size={14}
+                className="text-outline"
+              />
+              <span>
+                {completionTimeLabel ??
+                  formatElapsedDuration(order.createdAt, nowMs)}
+              </span>
             </span>
           </div>
 
@@ -127,6 +163,20 @@ export function OrderCard({
             <Badge variant={deliveryMeta.variant} size="sm">
               {deliveryMeta.label}
             </Badge>
+            {tableLabel && (
+              <Badge variant="success" size="sm">
+                {tableLabel}
+              </Badge>
+            )}
+            {order.deliveryStatus && (
+              <Badge
+                variant={DELIVERY_STATUS_META[order.deliveryStatus].variant}
+                size="sm"
+                dot
+              >
+                {DELIVERY_STATUS_META[order.deliveryStatus].label}
+              </Badge>
+            )}
             {order.deliveryType === "DELIVERY" && (
               <Badge
                 variant={order.deliveryStaffName ? "neutral" : "warning"}

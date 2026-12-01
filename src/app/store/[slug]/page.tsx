@@ -69,9 +69,17 @@ export default async function StoreSlugPage({ params }: StoreSlugPageProps) {
           logoUrl: initialTenant.logoUrl,
           bannerUrl: initialTenant.bannerUrl,
           onlinePaymentsEnabled: initialTenant.onlinePaymentsEnabled,
+          billingEnabled: Boolean(initialTenant.billingEnabled),
+          allowsReceipt: Boolean(initialTenant.billingEnabled),
+          allowsInvoice: Boolean(
+            initialTenant.billingEnabled && (initialTenant.allowInvoice ?? true)
+          ),
           deliveryEnabled: initialTenant.deliveryEnabled ?? true,
           takeawayEnabled: initialTenant.takeawayEnabled ?? true,
           dineInEnabled: initialTenant.dineInEnabled ?? true,
+          defaultDeliveryFee: initialTenant.defaultDeliveryFee ?? null,
+          freeDeliveryMinSubtotal: initialTenant.freeDeliveryMinSubtotal ?? null,
+          maxDeliveryFee: initialTenant.maxDeliveryFee ?? null,
           openingTime: initialTenant.openingTime,
           closingTime: initialTenant.closingTime,
           isOpen: false,

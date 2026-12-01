@@ -47,6 +47,7 @@ export function getDefaultRoleHomePath(
   if (staffRole === "ADMIN") return "/orders";
   if (staffRole === "COCINERO") return "/orders/kds";
   if (staffRole === "REPARTIDOR") return "/orders/deliveries";
+  if (staffRole === "MESERO") return "/orders";
   return "/dashboard";
 }
 
@@ -129,7 +130,11 @@ export function canAssignMemberRole(
     return targetRole !== "OWNER";
   }
   if (actorRole === "ADMIN") {
-    return targetRole === "COCINERO" || targetRole === "REPARTIDOR";
+    return (
+      targetRole === "COCINERO" ||
+      targetRole === "REPARTIDOR" ||
+      targetRole === "MESERO"
+    );
   }
   return false;
 }
@@ -147,7 +152,11 @@ export function canModifyMember(
   if (memberRole === "OWNER") return false;
   if (actorRole === "OWNER") return true;
   if (actorRole === "ADMIN") {
-    return memberRole === "COCINERO" || memberRole === "REPARTIDOR";
+    return (
+      memberRole === "COCINERO" ||
+      memberRole === "REPARTIDOR" ||
+      memberRole === "MESERO"
+    );
   }
   return false;
 }
@@ -198,9 +207,23 @@ export function canViewPaymentsAudit(
 
 /**
  * Consulta general de órdenes del restaurante (`GET /tenants/{id}/orders`).
- * Solo `OWNER` y `ADMIN`.
+ * `OWNER`, `ADMIN` y `MESERO` (para `MESERO`, el backend filtra solo `DINE_IN` y `TAKEAWAY`).
  */
 export function canViewOrders(
+  staffRole?: TenantStaffRole | null,
+  _systemRole?: UserSystemRole | null
+): boolean {
+  void _systemRole;
+  return (
+    staffRole === "OWNER" || staffRole === "ADMIN" || staffRole === "MESERO"
+  );
+}
+
+/**
+ * Despacho manual y gestión de cola de repartidores (`/orders/dispatch`).
+ * Solo `OWNER` y `ADMIN`.
+ */
+export function canViewDispatch(
   staffRole?: TenantStaffRole | null,
   _systemRole?: UserSystemRole | null
 ): boolean {
@@ -209,7 +232,22 @@ export function canViewOrders(
 }
 
 /**
+ * Registro de pedidos en mesa (`POST /tenants/{id}/orders/table`, `/orders/table`).
+ * Permitido para `OWNER`, `ADMIN` y `MESERO`.
+ */
+export function canCreateTableOrder(
+  staffRole?: TenantStaffRole | null,
+  _systemRole?: UserSystemRole | null
+): boolean {
+  void _systemRole;
+  return (
+    staffRole === "OWNER" || staffRole === "ADMIN" || staffRole === "MESERO"
+  );
+}
+
+/**
  * Cola de cocina (KDS) `GET /tenants/{id}/kitchen/orders`.
+ * Permitido para `OWNER`, `ADMIN` y `COCINERO`.
  */
 export function canViewKds(
   staffRole?: TenantStaffRole | null,
@@ -231,11 +269,7 @@ export function canViewDeliveries(
   _systemRole?: UserSystemRole | null
 ): boolean {
   void _systemRole;
-  return (
-    staffRole === "OWNER" ||
-    staffRole === "ADMIN" ||
-    staffRole === "REPARTIDOR"
-  );
+  return staffRole === "REPARTIDOR";
 }
 
 /**

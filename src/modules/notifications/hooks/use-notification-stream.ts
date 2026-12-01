@@ -109,6 +109,13 @@ export function useNotificationStream({
           });
         }
 
+        if (
+          notification.type === "DELIVERY_QUEUE_OFFER" ||
+          notification.type === "DELIVERY_ASSIGNED"
+        ) {
+          void queryClient.invalidateQueries({ queryKey: ["orders"] });
+        }
+
         onNotificationRef.current?.(notification);
       } catch {
         // Ignorar payloads malformados

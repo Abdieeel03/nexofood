@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useId, useState } from "react";
+import React, { useState } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -16,6 +16,7 @@ import {
   useMyAddressesQuery,
   useStoreMeQuery,
 } from "../../queries/use-store-auth-query";
+import { useStoreCartQuery } from "../../queries/use-store-cart-query";
 
 interface CoverageEstimatorProps {
   tenant: TenantResponse;
@@ -29,10 +30,9 @@ export const CoverageEstimator: React.FC<CoverageEstimatorProps> = ({
 
   const { data: user } = useStoreMeQuery();
   const { data: addresses = [] } = useMyAddressesQuery(Boolean(user));
+  const { data: cart } = useStoreCartQuery(tenant.slug, Boolean(user));
 
-  const addressInputId = useId();
   const [isExpanded, setIsExpanded] = useState(false);
-  const [isMapOpen, setIsMapOpen] = useState(false);
   const [geoLoading, setGeoLoading] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
   const [addressInput, setAddressInput] = useState(() => {
@@ -55,15 +55,24 @@ export const CoverageEstimator: React.FC<CoverageEstimatorProps> = ({
     hasInitialCoords: false,
     resetKey: `coverage-${tenant.slug}`,
     enabled: isExpanded,
-    onResolved: ({ latitude, longitude }) => {
+    onResolved: ({ latitude, longitude, displayName }) => {
       setDeliveryPreview({
         slug: tenant.slug,
         latitude,
         longitude,
         customerAddressId: null,
-        addressLabel: addressInput.trim() || "Ubicación en mapa",
+        addressLabel: displayName || addressInput.trim() || "Ubicación en mapa",
       });
-      setIsMapOpen(true);
+    },
+    onAddressTextResolved: (displayName) => {
+      setAddressInput(displayName);
+      const latest = useStoreUi.getState().deliveryPreview;
+      if (latest && latest.slug === tenant.slug && !latest.customerAddressId) {
+        setDeliveryPreview({
+          ...latest,
+          addressLabel: displayName,
+        });
+      }
     },
   });
 
@@ -72,7 +81,13 @@ export const CoverageEstimator: React.FC<CoverageEstimatorProps> = ({
     isFetching,
     isError,
     error,
-  } = useDeliveryEstimateQuery(tenant.slug, lat, lng, tenant.isActive);
+  } = useDeliveryEstimateQuery(
+    tenant.slug,
+    lat,
+    lng,
+    tenant.isActive,
+    cart?.total ?? null
+  );
 
   const storeCenter =
     tenant.latitude !== null && tenant.longitude !== null
@@ -102,6 +117,9 @@ export const CoverageEstimator: React.FC<CoverageEstimatorProps> = ({
           customerAddressId: null,
           addressLabel: "Mi ubicación actual",
         });
+        void addressGeocode.resolveAddressFromCoords(roundedLat, roundedLng, {
+          force: true,
+        });
       },
       (err) => {
         setGeoLoading(false);
@@ -111,21 +129,16 @@ export const CoverageEstimator: React.FC<CoverageEstimatorProps> = ({
           );
         } else {
           setGeoError(
-            "No pudimos obtener tu ubicación actual. Abre el mapa para marcar tu punto."
+            "No pudimos obtener tu ubicación actual. Marca tu punto en el mapa."
           );
         }
-        setIsMapOpen(true);
       },
       { enableHighAccuracy: true, timeout: 10_000 }
     );
   };
 
   const toggleDetails = () => {
-    setIsExpanded((prev) => {
-      const next = !prev;
-      if (!next) setIsMapOpen(false);
-      return next;
-    });
+    setIsExpanded((prev) => !prev);
   };
 
   return (
@@ -152,7 +165,11 @@ export const CoverageEstimator: React.FC<CoverageEstimatorProps> = ({
                   dot
                 >
                   {estimate.withinCoverage
-                    ? `${formatCurrencyPEN(estimate.deliveryFee)} · ${
+                    ? `${
+                        estimate.freeDeliveryApplied
+                          ? "Envío gratis"
+                          : formatCurrencyPEN(estimate.deliveryFee)
+                      } · ${
                         estimate.minMinutes !== null &&
                         estimate.maxMinutes !== null
                           ? `${estimate.minMinutes}–${estimate.maxMinutes} min`
@@ -165,6 +182,10 @@ export const CoverageEstimator: React.FC<CoverageEstimatorProps> = ({
             <p className="text-xs text-on-surface-variant tabular-nums">
               Radio de reparto: {tenant.deliveryRadiusKm.toFixed(1)} km · Envío
               base: {formatCurrencyPEN(tenant.defaultDeliveryFee)}
+              {tenant.maxDeliveryFee !== null &&
+                ` · Máx.: ${formatCurrencyPEN(tenant.maxDeliveryFee)}`}
+              {tenant.freeDeliveryMinSubtotal !== null &&
+                ` · Gratis desde ${formatCurrencyPEN(tenant.freeDeliveryMinSubtotal)}`}
             </p>
           </div>
         </div>
@@ -197,124 +218,79 @@ export const CoverageEstimator: React.FC<CoverageEstimatorProps> = ({
 
       {isExpanded && (
         <div className="pt-3 border-t border-outline-variant/40 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {user && addresses.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-semibold text-on-surface-variant">
-                  Guardadas:
-                </span>
-                {addresses.map((addr) => {
-                  const selected =
-                    currentSelection?.customerAddressId === addr.id;
-                  return (
-                    <button
-                      key={addr.id}
-                      type="button"
-                      onClick={() =>
-                        setDeliveryPreview({
-                          slug: tenant.slug,
-                          latitude: addr.latitude,
-                          longitude: addr.longitude,
-                          customerAddressId: addr.id,
-                          addressLabel: addr.title || addr.addressLine,
-                        })
-                      }
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${
-                        selected
-                          ? "bg-primary text-on-primary border-primary"
-                          : "bg-surface-container-low text-on-surface border-outline-variant hover:border-primary"
-                      }`}
-                    >
-                      <Icon name="location_on" size={14} />
-                      <span>{addr.title || addr.addressLine}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <p className="text-xs text-on-surface-variant">
-                Marca tu ubicación en el mapa para calcular la tarifa exacta.
-              </p>
-            )}
-
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              icon={isMapOpen ? "expand_less" : "map"}
-              iconPosition="left"
-              aria-expanded={isMapOpen}
-              onClick={() => setIsMapOpen((v) => !v)}
-            >
-              {isMapOpen ? "Cerrar mapa" : "Marcar en mapa"}
-            </Button>
-          </div>
-
-          <div className="space-y-1.5">
-            <label
-              htmlFor={addressInputId}
-              className="block text-xs font-semibold text-on-surface"
-            >
-              Tu dirección de entrega
-            </label>
-            <input
-              id={addressInputId}
-              type="text"
-              maxLength={255}
-              value={addressInput}
-              onChange={(e) => setAddressInput(e.target.value)}
-              placeholder="Ej. Av. Larco 456, Miraflores"
-              className="w-full min-h-[40px] rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2 text-sm text-on-surface placeholder:text-outline focus:bg-surface-card focus:border-primary focus:outline-none"
-            />
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p role="status" className="text-xs text-on-surface-variant">
-                {addressGeocode.isGeocoding
-                  ? "Ubicando dirección en el mapa..."
-                  : addressGeocode.isManuallyAdjusted
-                    ? "Punto ajustado manualmente en el mapa (tu dirección escrita se mantiene intacta)."
-                    : addressGeocode.lastMatchedDisplayName
-                      ? "El mapa se ubicó según tu dirección. Puedes mover el marcador para afinar el punto."
-                      : "Escribe tu dirección para ubicarla en el mapa y calcular el envío."}
-              </p>
-              {addressInput.trim().length >= 5 && (
-                <button
-                  type="button"
-                  onClick={() => void addressGeocode.syncFromAddressNow()}
-                  className="text-xs font-semibold text-primary hover:underline cursor-pointer"
-                >
-                  Ubicar en el mapa según dirección
-                </button>
-              )}
+          {user && addresses.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-on-surface-variant">
+                Guardadas:
+              </span>
+              {addresses.map((addr) => {
+                const selected =
+                  currentSelection?.customerAddressId === addr.id;
+                return (
+                  <button
+                    key={addr.id}
+                    type="button"
+                    onClick={() =>
+                      setDeliveryPreview({
+                        slug: tenant.slug,
+                        latitude: addr.latitude,
+                        longitude: addr.longitude,
+                        customerAddressId: addr.id,
+                        addressLabel: addr.title || addr.addressLine,
+                      })
+                    }
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer ${
+                      selected
+                        ? "bg-primary text-on-primary border-primary"
+                        : "bg-surface-container-low text-on-surface border-outline-variant hover:border-primary"
+                    }`}
+                  >
+                    <Icon name="location_on" size={14} />
+                    <span>{addr.title || addr.addressLine}</span>
+                  </button>
+                );
+              })}
             </div>
-          </div>
+          )}
 
           {geoError && <Alert variant="warning">{geoError}</Alert>}
 
-          {isMapOpen && (
-            <div className="pt-2">
-              <MapPicker
-                latitude={lat}
-                longitude={lng}
-                onChange={({ latitude, longitude }) => {
-                  addressGeocode.markManuallyAdjusted();
-                  setDeliveryPreview({
-                    slug: tenant.slug,
-                    latitude,
-                    longitude,
-                    customerAddressId: null,
-                    addressLabel:
-                      addressInput.trim() ||
-                      currentSelection?.addressLabel ||
-                      "Ubicación en mapa",
-                  });
-                }}
-                defaultCenter={storeCenter}
-                radiusKm={tenant.deliveryRadiusKm}
-                heightClassName="h-60"
-                label="Marca tu punto de entrega para estimar costo y tiempo"
-              />
-            </div>
-          )}
+          <MapPicker
+            latitude={lat}
+            longitude={lng}
+            onChange={({ latitude, longitude }, meta) => {
+              addressGeocode.markManuallyAdjusted();
+              setDeliveryPreview({
+                slug: tenant.slug,
+                latitude,
+                longitude,
+                customerAddressId: null,
+                addressLabel:
+                  addressInput.trim() ||
+                  currentSelection?.addressLabel ||
+                  "Ubicación en mapa",
+              });
+              void addressGeocode.resolveAddressFromCoords(latitude, longitude, {
+                force:
+                  meta?.source === "click" || meta?.source === "geolocation",
+              });
+            }}
+            defaultCenter={storeCenter}
+            coverageCenter={storeCenter ?? null}
+            coverageCenterLabel={tenant.name}
+            radiusKm={tenant.deliveryRadiusKm}
+            addressValue={addressInput}
+            onAddressChange={setAddressInput}
+            onAddressSearch={() => void addressGeocode.syncFromAddressNow()}
+            addressSuggestions={addressGeocode.suggestions}
+            onSelectSuggestion={addressGeocode.selectSuggestion}
+            onClearSuggestions={addressGeocode.clearSuggestions}
+            addressPlaceholder="Ej. Estación Ayacucho o Av. Larco 456"
+            isSearchingAddress={addressGeocode.isGeocoding}
+            isReverseGeocoding={addressGeocode.isReverseGeocoding}
+            geocodeError={addressGeocode.geocodeError}
+            heightClassName="h-72 sm:h-80"
+          />
 
           {isFetching && (
             <p
@@ -370,7 +346,26 @@ export const CoverageEstimator: React.FC<CoverageEstimatorProps> = ({
                 <div>
                   <dt className="text-on-surface-variant">Tarifa de envío</dt>
                   <dd className="font-bold text-on-surface tabular-nums">
-                    {formatCurrencyPEN(estimate.deliveryFee)}
+                    {estimate.freeDeliveryApplied ? (
+                      <span className="inline-flex items-center gap-1.5">
+                        {estimate.originalDeliveryFee !== undefined &&
+                          estimate.originalDeliveryFee > 0 && (
+                            <span className="line-through text-on-surface-variant font-normal">
+                              {formatCurrencyPEN(estimate.originalDeliveryFee)}
+                            </span>
+                          )}
+                        <span className="text-primary">¡Gratis! (S/ 0.00)</span>
+                      </span>
+                    ) : (
+                      <>
+                        {formatCurrencyPEN(estimate.deliveryFee)}
+                        {estimate.cappedByMaxFee && (
+                          <span className="ml-1 text-[11px] font-semibold text-primary">
+                            (tope máx.)
+                          </span>
+                        )}
+                      </>
+                    )}
                   </dd>
                 </div>
                 <div>
@@ -382,6 +377,15 @@ export const CoverageEstimator: React.FC<CoverageEstimatorProps> = ({
                   </dd>
                 </div>
               </dl>
+              {estimate.withinCoverage &&
+                !estimate.freeDeliveryApplied &&
+                estimate.amountForFreeDelivery !== null &&
+                estimate.amountForFreeDelivery > 0 && (
+                  <p className="text-xs font-semibold text-primary tabular-nums">
+                    Te faltan {formatCurrencyPEN(estimate.amountForFreeDelivery)}{" "}
+                    en productos para obtener delivery gratis.
+                  </p>
+                )}
             </div>
           )}
         </div>

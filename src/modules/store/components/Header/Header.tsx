@@ -32,6 +32,7 @@ export const Header: React.FC = () => {
   const activeSlug = useActiveStoreSlug();
   const openCart = useStoreUi((s) => s.openCart);
   const openAuthDialog = useStoreUi((s) => s.openAuthDialog);
+  const openShareDialog = useStoreUi((s) => s.openShareDialog);
 
   const hasMounted = useSyncExternalStore(
     emptySubscribe,
@@ -103,6 +104,7 @@ export const Header: React.FC = () => {
         onOpenAuth={() => {
           if (activeSlug) openAuthDialog(activeSlug, "login");
         }}
+        onOpenShare={openShareDialog}
         onLogout={handleLogout}
       />
 
@@ -258,9 +260,20 @@ export const Header: React.FC = () => {
             )}
 
             {activeSlug && (
-              <button
-                type="button"
-                onClick={openCart}
+              <>
+                <button
+                  type="button"
+                  onClick={openShareDialog}
+                  aria-label="Compartir local"
+                  title="Compartir local"
+                  className="inline-flex items-center justify-center gap-1.5 h-10 w-10 sm:w-auto sm:px-3.5 rounded-full border border-outline-variant/70 bg-surface-card text-sm font-bold text-on-surface hover:border-primary hover:text-primary hover:bg-mint-subtle/50 transition-colors cursor-pointer shrink-0"
+                >
+                  <Icon name="share" size={18} className="text-primary shrink-0" />
+                  <span className="hidden md:inline">Compartir</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openCart}
                 aria-label={
                   cartCount > 0
                     ? `Abrir carrito, ${cartCount} productos`
@@ -286,6 +299,7 @@ export const Header: React.FC = () => {
                   </>
                 )}
               </button>
+              </>
             )}
           </div>
         </div>

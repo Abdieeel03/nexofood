@@ -11,6 +11,7 @@ import { formatDateTime } from "@/lib/format";
 import { playOrderSound } from "@/lib/notification-sound";
 import {
   DELIVERY_TYPE_META,
+  formatTableLabel,
   ORDER_STATUS_META,
 } from "@/lib/order-state-machine";
 import { canViewKds, canViewOrders } from "@/lib/permissions";
@@ -60,6 +61,7 @@ function KitchenTicketCard({
   const isCritical = elapsedMin >= 25;
   const isDelayed = elapsedMin >= 15 && !isCritical;
   const deliveryMeta = DELIVERY_TYPE_META[order.deliveryType];
+  const tableLabel = formatTableLabel(order.tableNumber);
   const isPending = order.status === "PENDIENTE";
   const targetStatus: KitchenTargetStatus = isPending
     ? "EN_PREPARACION"
@@ -105,6 +107,11 @@ function KitchenTicketCard({
               <Badge variant={deliveryMeta.variant} size="sm">
                 {deliveryMeta.label}
               </Badge>
+              {tableLabel && (
+                <Badge variant="success" size="sm">
+                  {tableLabel}
+                </Badge>
+              )}
             </div>
             <Badge
               variant={

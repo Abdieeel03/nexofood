@@ -149,3 +149,20 @@ export function buildStoreDisplayUrl(slug: string): string {
 
   return `${safeSlug}.${ROOT_DOMAIN}`;
 }
+
+/**
+ * Devuelve el dominio público canónico de producción para compartir el local
+ * (ej. mi-tienda.nexofood-app.com), incluso en entorno local.
+ */
+export function buildStoreShareDisplayUrl(slug: string): string {
+  const safeSlug = slug.trim().toLowerCase();
+  return `${safeSlug}.${ROOT_DOMAIN}`;
+}
+
+/**
+ * Devuelve la URL pública HTTPS canónica para compartir o generar QR del local
+ * (ej. https://mi-tienda.nexofood-app.com), incluso en entorno local.
+ */
+export function buildStoreShareUrl(slug: string): string {
+  return `https://${buildStoreShareDisplayUrl(slug)}`;
+}

@@ -19,6 +19,7 @@ import { Icon } from "@/components/ui/Icon";
 import { ImageUploadField } from "@/components/ui/ImageUploadField";
 import { MapPicker } from "@/components/ui/MapPicker";
 import { PhoneInput } from "@/components/ui/PhoneInput";
+import { TenantFiscalSection } from "@/modules/billing/components/TenantFiscalSection";
 import { useAddressGeocode } from "@/hooks/use-address-geocode";
 import {
   apiClient,
@@ -100,8 +101,10 @@ export function OnboardingFlow() {
   } = useSessionTenant();
 
   const [selectedPlanId, setSelectedPlanId] = useState<string>("");
-  const [cardModalPlan, setCardModalPlan] =
-    useState<SubscriptionPlanResponse | null>(null);
+  const [cardModalState, setCardModalState] = useState<{
+    plan: SubscriptionPlanResponse;
+    mode: "checkout" | "trial";
+  } | null>(null);
   const [step1Error, setStep1Error] = useState<string | null>(null);
   const [step1Info, setStep1Info] = useState<string | null>(null);
   const [step2Success, setStep2Success] = useState<string | null>(null);
@@ -152,29 +155,19 @@ export function OnboardingFlow() {
   const selectedPlan =
     plans.find((plan) => plan.id === effectiveSelectedPlanId) ?? null;
 
-  const startTrialMutation = useMutation({
-    mutationFn: (planId: string) =>
-      apiClient.post<SubscriptionResponse>(
-        "/subscriptions",
-        cleanPayload({ planId }),
-        { schema: subscriptionResponseSchema }
-      ),
-    onSuccess: (sub) => {
+  const handleTrialSuccess = useCallback(
+    (sub: SubscriptionResponse) => {
+      setCardModalState(null);
       setStep1Error(null);
       setStep1Info(null);
       setStep2Success(
-        `¡Prueba gratuita del plan ${sub.plan.name} activada! Ahora registra los datos de tu restaurante.`
+        `¡Prueba gratuita de ${sub.plan.trialDays} días del plan ${sub.plan.name} activada! No se realizó ningún cobro hoy (próximo cobro el ${formatDate(sub.endDate)} si no cancelas antes). Ahora registra los datos de tu restaurante.`
       );
       queryClient.setQueryData(["subscriptions", "me"], sub);
       scrollToFeedbackTop();
     },
-    onError: (err) => {
-      setStep1Error(
-        getApiErrorMessage(err, "No se pudo iniciar la prueba gratuita.")
-      );
-      scrollToFeedbackTop();
-    },
-  });
+    [queryClient]
+  );
 
   const handleCheckoutCompleted = useCallback(
     async (
@@ -235,7 +228,7 @@ export function OnboardingFlow() {
           queryClient.setQueryData(["subscriptions", "me"], refreshedSub);
         }
 
-        setCardModalPlan(null);
+        setCardModalState(null);
         setStep1Error(null);
 
         const resolvedPlanName =
@@ -333,6 +326,8 @@ export function OnboardingFlow() {
       bannerUrl: "",
       deliveryRadiusKm: 5,
       defaultDeliveryFee: 0,
+      freeDeliveryMinSubtotal: null,
+      maxDeliveryFee: null,
       latitude: null,
       longitude: null,
       openingTime: "09:00",
@@ -340,6 +335,10 @@ export function OnboardingFlow() {
       deliveryEnabled: true,
       takeawayEnabled: true,
       dineInEnabled: true,
+      ruc: "",
+      businessName: "",
+      fiscalAddress: "",
+      allowInvoice: true,
     },
   });
 
@@ -371,6 +370,13 @@ export function OnboardingFlow() {
     control: tenantForm.control,
     name: "dineInEnabled",
   });
+  const watchedRuc = useWatch({ control: tenantForm.control, name: "ruc" }) ?? "";
+  const watchedBusinessName =
+    useWatch({ control: tenantForm.control, name: "businessName" }) ?? "";
+  const watchedFiscalAddress =
+    useWatch({ control: tenantForm.control, name: "fiscalAddress" }) ?? "";
+  const watchedAllowInvoice =
+    useWatch({ control: tenantForm.control, name: "allowInvoice" }) ?? true;
   const hasAnyModalityEnabled =
     Boolean(watchedDeliveryEnabled) ||
     Boolean(watchedTakeawayEnabled) ||
@@ -406,6 +412,12 @@ export function OnboardingFlow() {
     resetKey: "onboarding",
     enabled: isOnboardingFlowVisible && currentStep === 2,
     onResolved: ({ latitude, longitude }) => updateCoords(latitude, longitude),
+    onAddressTextResolved: (displayName) => {
+      tenantForm.setValue("address", displayName, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+    },
   });
 
   const createTenantMutation = useMutation({
@@ -428,11 +440,17 @@ export function OnboardingFlow() {
         longitude: hasBothCoords ? values.longitude : undefined,
         deliveryRadiusKm: values.deliveryRadiusKm,
         defaultDeliveryFee: values.defaultDeliveryFee,
+        freeDeliveryMinSubtotal: values.freeDeliveryMinSubtotal ?? undefined,
+        maxDeliveryFee: values.maxDeliveryFee ?? undefined,
         openingTime: toApiLocalTime(values.openingTime),
         closingTime: toApiLocalTime(values.closingTime),
         deliveryEnabled: values.deliveryEnabled ?? true,
         takeawayEnabled: values.takeawayEnabled ?? true,
         dineInEnabled: values.dineInEnabled ?? true,
+        ruc: values.ruc?.trim() || undefined,
+        businessName: values.ruc?.trim() ? values.businessName?.trim() || undefined : undefined,
+        fiscalAddress: values.ruc?.trim() ? values.fiscalAddress?.trim() || undefined : undefined,
+        allowInvoice: values.allowInvoice ?? true,
       });
 
       return apiClient.post<TenantResponse>("/tenants", payload, {
@@ -836,9 +854,16 @@ export function OnboardingFlow() {
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div>
-                            <span className="text-base font-extrabold text-on-surface block">
-                              {plan.name}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-base font-extrabold text-on-surface">
+                                {plan.name}
+                              </span>
+                              {plan.trialDays > 0 && (
+                                <Badge variant="info" size="sm">
+                                  {plan.trialDays} días gratis
+                                </Badge>
+                              )}
+                            </div>
                             <span className="text-2xl font-extrabold text-primary tabular-nums mt-1 block">
                               {formatCurrencyPEN(plan.price)}
                               <span className="text-xs font-semibold text-on-surface-variant">
@@ -890,22 +915,33 @@ export function OnboardingFlow() {
               </fieldset>
 
               <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-outline-variant/50">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="lg"
-                  icon="rocket_launch"
-                  iconPosition="left"
-                  disabled={!effectiveSelectedPlanId}
-                  isLoading={startTrialMutation.isPending}
-                  onClick={() => {
-                    setStep1Error(null);
-                    setStep1Info(null);
-                    startTrialMutation.mutate(effectiveSelectedPlanId);
-                  }}
-                >
-                  Iniciar prueba gratuita
-                </Button>
+                {selectedPlan &&
+                  selectedPlan.trialDays > 0 &&
+                  (!subscriptionQuery.data ||
+                    subscriptionQuery.data.status === "PENDING") && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="lg"
+                      icon="rocket_launch"
+                      iconPosition="left"
+                      disabled={paymentConfig.isLoading}
+                      onClick={() => {
+                        setStep1Error(null);
+                        setStep1Info(null);
+                        if (!paymentConfig.cardPaymentsEnabled) {
+                          setStep1Error(
+                            "El registro de tarjeta con Mercado Pago no está habilitado en este entorno para activar el período de prueba."
+                          );
+                          scrollToFeedbackTop();
+                          return;
+                        }
+                        setCardModalState({ plan: selectedPlan, mode: "trial" });
+                      }}
+                    >
+                      Iniciar prueba gratis ({selectedPlan.trialDays} días)
+                    </Button>
+                  )}
 
                 <Button
                   type="button"
@@ -922,7 +958,10 @@ export function OnboardingFlow() {
                     setStep1Error(null);
                     setStep1Info(null);
                     if (paymentConfig.cardPaymentsEnabled) {
-                      setCardModalPlan(selectedPlan);
+                      setCardModalState({
+                        plan: selectedPlan,
+                        mode: "checkout",
+                      });
                       return;
                     }
                     startCheckoutMutation.mutate(
@@ -1201,7 +1240,7 @@ export function OnboardingFlow() {
                 )}
               </div>
 
-              <div>
+              <div className="md:col-span-2 md:max-w-[calc(50%-0.5rem)]">
                 <Controller
                   control={tenantForm.control}
                   name="phone"
@@ -1216,53 +1255,6 @@ export function OnboardingFlow() {
                     />
                   )}
                 />
-              </div>
-
-              <div>
-                <label
-                  htmlFor={`${baseId}-address`}
-                  className="block text-sm font-semibold text-on-surface mb-1.5"
-                >
-                  Dirección física del local
-                </label>
-                <input
-                  id={`${baseId}-address`}
-                  type="text"
-                  autoComplete="street-address"
-                  maxLength={255}
-                  placeholder="Av. Larco 456, Miraflores"
-                  {...tenantForm.register("address")}
-                  className={inputClass}
-                />
-                {addressGeocode.isGeocoding ? (
-                  <p
-                    role="status"
-                    className="mt-1 flex items-center gap-1.5 text-xs text-on-surface-variant"
-                  >
-                    <Icon name="sync" size={14} className="animate-spin" />
-                    <span>Ubicando dirección en el mapa...</span>
-                  </p>
-                ) : addressGeocode.isManuallyAdjusted ? (
-                  <p className="mt-1 text-xs text-on-surface-variant">
-                    Punto ajustado manualmente en el mapa (tu dirección escrita
-                    se mantiene intacta).
-                  </p>
-                ) : addressGeocode.lastMatchedDisplayName ? (
-                  <p className="mt-1 text-xs text-on-surface-variant">
-                    El mapa se ubicó según tu dirección. Si deseas, puedes mover
-                    el marcador para afinar el punto exacto sin cambiar la
-                    dirección escrita.
-                  </p>
-                ) : null}
-                {(watchedAddress?.trim().length ?? 0) >= 5 && (
-                  <button
-                    type="button"
-                    onClick={() => void addressGeocode.syncFromAddressNow()}
-                    className="mt-1.5 text-xs font-semibold text-primary hover:underline cursor-pointer"
-                  >
-                    Ubicar en el mapa según dirección
-                  </button>
-                )}
               </div>
 
               <div className={watchedDeliveryEnabled ? "" : "opacity-60 transition-opacity"}>
@@ -1346,6 +1338,85 @@ export function OnboardingFlow() {
                 {tenantForm.formState.errors.defaultDeliveryFee && (
                   <p className="mt-1 text-xs font-semibold text-error">
                     {tenantForm.formState.errors.defaultDeliveryFee.message}
+                  </p>
+                )}
+              </div>
+
+              <div className={watchedDeliveryEnabled ? "" : "opacity-60 transition-opacity"}>
+                <label
+                  htmlFor={`${baseId}-free-delivery-min`}
+                  className="block text-sm font-semibold text-on-surface mb-1.5"
+                >
+                  Monto mínimo para delivery gratis (S/){" "}
+                  <span className="font-normal text-on-surface-variant">
+                    (opcional)
+                  </span>
+                </label>
+                <input
+                  id={`${baseId}-free-delivery-min`}
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="Ej. 60.00"
+                  aria-invalid={Boolean(
+                    tenantForm.formState.errors.freeDeliveryMinSubtotal
+                  )}
+                  onKeyDown={(e) =>
+                    handleNumericKeyDown(e, { allowDecimal: true })
+                  }
+                  {...withInputFilter(
+                    tenantForm.register("freeDeliveryMinSubtotal", {
+                      setValueAs: optionalNumberTransform,
+                    }),
+                    filterDecimalInput
+                  )}
+                  className={`${inputClass} tabular-nums`}
+                />
+                <p className="mt-1 text-xs text-on-surface-variant">
+                  Si el cliente alcanza este monto, su envío a domicilio será
+                  gratis.
+                </p>
+                {tenantForm.formState.errors.freeDeliveryMinSubtotal && (
+                  <p className="mt-1 text-xs font-semibold text-error">
+                    {tenantForm.formState.errors.freeDeliveryMinSubtotal.message}
+                  </p>
+                )}
+              </div>
+
+              <div className={watchedDeliveryEnabled ? "" : "opacity-60 transition-opacity"}>
+                <label
+                  htmlFor={`${baseId}-max-delivery-fee`}
+                  className="block text-sm font-semibold text-on-surface mb-1.5"
+                >
+                  Tarifa máxima de envío (S/){" "}
+                  <span className="font-normal text-on-surface-variant">
+                    (opcional)
+                  </span>
+                </label>
+                <input
+                  id={`${baseId}-max-delivery-fee`}
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="Ej. 12.00"
+                  aria-invalid={Boolean(
+                    tenantForm.formState.errors.maxDeliveryFee
+                  )}
+                  onKeyDown={(e) =>
+                    handleNumericKeyDown(e, { allowDecimal: true })
+                  }
+                  {...withInputFilter(
+                    tenantForm.register("maxDeliveryFee", {
+                      setValueAs: optionalNumberTransform,
+                    }),
+                    filterDecimalInput
+                  )}
+                  className={`${inputClass} tabular-nums`}
+                />
+                <p className="mt-1 text-xs text-on-surface-variant">
+                  Tope máximo a cobrar sin importar la distancia dentro del radio.
+                </p>
+                {tenantForm.formState.errors.maxDeliveryFee && (
+                  <p className="mt-1 text-xs font-semibold text-error">
+                    {tenantForm.formState.errors.maxDeliveryFee.message}
                   </p>
                 )}
               </div>
@@ -1443,30 +1514,52 @@ export function OnboardingFlow() {
               </div>
             </div>
 
-            <div className="pt-2 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-bold text-on-surface">
-                  Ubicación del restaurante (necesaria para calcular cobertura y
-                  tiempo estimado de entrega)
-                </p>
-                {(watchedLat !== null || watchedLng !== null) && (
-                  <button
-                    type="button"
-                    onClick={() => updateCoords(null, null)}
-                    className="text-xs font-semibold text-on-surface-variant hover:text-error cursor-pointer"
-                  >
-                    Limpiar coordenadas
-                  </button>
-                )}
-              </div>
-
+            <div className="pt-2 space-y-2">
               <MapPicker
                 latitude={watchedLat}
                 longitude={watchedLng}
                 radiusKm={watchedRadius ?? 5}
-                onChange={({ latitude, longitude }) => {
+                addressInputId={`${baseId}-address`}
+                addressValue={watchedAddress ?? ""}
+                onAddressChange={(val) =>
+                  tenantForm.setValue("address", val, {
+                    shouldValidate: true,
+                    shouldDirty: true,
+                  })
+                }
+                onAddressSearch={() => void addressGeocode.syncFromAddressNow()}
+                addressSuggestions={addressGeocode.suggestions}
+                onSelectSuggestion={addressGeocode.selectSuggestion}
+                onClearSuggestions={addressGeocode.clearSuggestions}
+                addressPlaceholder="Dirección física del local (ej. Av. Larco 456, Miraflores)"
+                isSearchingAddress={addressGeocode.isGeocoding}
+                isReverseGeocoding={addressGeocode.isReverseGeocoding}
+                geocodeError={addressGeocode.geocodeError}
+                addressError={tenantForm.formState.errors.address?.message}
+                label="Dirección y ubicación del restaurante (para cobertura y envíos)"
+                headerAction={
+                  watchedLat !== null || watchedLng !== null ? (
+                    <button
+                      type="button"
+                      onClick={() => updateCoords(null, null)}
+                      className="text-xs font-semibold text-on-surface-variant hover:text-error cursor-pointer"
+                    >
+                      Limpiar ubicación
+                    </button>
+                  ) : null
+                }
+                onChange={({ latitude, longitude }, meta) => {
                   updateCoords(latitude, longitude);
                   addressGeocode.markManuallyAdjusted();
+                  void addressGeocode.resolveAddressFromCoords(
+                    latitude,
+                    longitude,
+                    {
+                      force:
+                        meta?.source === "click" ||
+                        meta?.source === "geolocation",
+                    }
+                  );
                 }}
               />
               {tenantForm.formState.errors.latitude && (
@@ -1475,6 +1568,26 @@ export function OnboardingFlow() {
                 </p>
               )}
             </div>
+
+            <TenantFiscalSection
+              idPrefix={baseId}
+              ruc={watchedRuc}
+              businessName={watchedBusinessName}
+              fiscalAddress={watchedFiscalAddress}
+              allowInvoice={watchedAllowInvoice}
+              onRucChange={(val) =>
+                tenantForm.setValue("ruc", val, { shouldDirty: true })
+              }
+              onBusinessNameChange={(val) =>
+                tenantForm.setValue("businessName", val, { shouldDirty: true })
+              }
+              onFiscalAddressChange={(val) =>
+                tenantForm.setValue("fiscalAddress", val, { shouldDirty: true })
+              }
+              onAllowInvoiceChange={(val) =>
+                tenantForm.setValue("allowInvoice", val, { shouldDirty: true })
+              }
+            />
 
             <div className="flex justify-end pt-3 border-t border-outline-variant/50">
               <Button
@@ -1494,12 +1607,14 @@ export function OnboardingFlow() {
       )}
 
       <SubscriptionCardFormModal
-        open={Boolean(cardModalPlan)}
-        plan={cardModalPlan}
+        open={Boolean(cardModalState)}
+        plan={cardModalState?.plan ?? null}
+        mode={cardModalState?.mode ?? "checkout"}
         publicKey={paymentConfig.publicKey}
         defaultEmail={user.email}
-        onClose={() => setCardModalPlan(null)}
+        onClose={() => setCardModalState(null)}
         onCheckoutSuccess={handleCheckoutCompleted}
+        onTrialSuccess={handleTrialSuccess}
         onFallbackRedirect={handleFallbackRedirect}
         isRedirectPending={startCheckoutMutation.isPending}
       />

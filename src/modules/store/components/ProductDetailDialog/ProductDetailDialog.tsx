@@ -10,8 +10,12 @@ import { Icon } from "@/components/ui/Icon";
 import { getApiErrorMessage } from "@/lib/api-client";
 import { formatCurrencyPEN } from "@/lib/format";
 import { useStoreUi } from "@/stores/store-ui.store";
-import { useAddCartItemMutation } from "../../mutations/use-cart-mutations";
+import {
+  useAddCartItemMutation,
+  useUpdateCartItemMutation,
+} from "../../mutations/use-cart-mutations";
 import { useStoreMeQuery } from "../../queries/use-store-auth-query";
+import { useStoreCartQuery } from "../../queries/use-store-cart-query";
 import {
   useStorefrontProductDetailQuery,
   useTenantBySlugQuery,
@@ -68,6 +72,7 @@ const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
 }) => {
   const { data: user } = useStoreMeQuery();
   const { data: tenant } = useTenantBySlugQuery(slug);
+  const { data: cart } = useStoreCartQuery(slug, Boolean(user));
   const {
     data: product,
     isLoading,
@@ -75,9 +80,16 @@ const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
     error,
   } = useStorefrontProductDetailQuery(slug, productId, preview);
 
+  const existingCartItem = cart?.items.find(
+    (item) => item.productId === productId
+  );
+
   const addItemMutation = useAddCartItemMutation(slug);
-  const [quantity, setQuantity] = useState(1);
-  const [notes, setNotes] = useState("");
+  const updateItemMutation = useUpdateCartItemMutation(slug);
+  const [quantity, setQuantity] = useState(
+    () => existingCartItem?.quantity ?? 1
+  );
+  const [notes, setNotes] = useState(() => existingCartItem?.notes ?? "");
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   if (isLoading && !product) {
@@ -145,11 +157,22 @@ const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
 
   const executeAdd = async () => {
     setSubmitError(null);
-    await addItemMutation.mutateAsync({
-      productId: product.id,
-      quantity: effectiveQuantity,
-      notes: notes.trim() ? notes.trim() : undefined,
-    });
+    const trimmedNotes = notes.trim() ? notes.trim() : undefined;
+    if (existingCartItem) {
+      await updateItemMutation.mutateAsync({
+        itemId: existingCartItem.id,
+        payload: {
+          quantity: effectiveQuantity,
+          notes: trimmedNotes,
+        },
+      });
+    } else {
+      await addItemMutation.mutateAsync({
+        productId: product.id,
+        quantity: effectiveQuantity,
+        notes: trimmedNotes,
+      });
+    }
     onClose();
   };
 
@@ -410,12 +433,14 @@ const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
           variant="primary"
           size="lg"
           fullWidth
-          isLoading={addItemMutation.isPending}
+          isLoading={addItemMutation.isPending || updateItemMutation.isPending}
           disabled={tenantClosed || outOfStock}
         >
           {outOfStock
             ? "Agotado"
-            : `Agregar al carrito · ${formatCurrencyPEN(lineTotal)}`}
+            : existingCartItem
+              ? `Actualizar carrito · ${formatCurrencyPEN(lineTotal)}`
+              : `Agregar al carrito · ${formatCurrencyPEN(lineTotal)}`}
         </Button>
       </div>
     </form>

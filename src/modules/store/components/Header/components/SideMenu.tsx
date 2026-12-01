@@ -20,6 +20,7 @@ interface SideMenuProps {
   activeSlug: string | null;
   isLoggingOut: boolean;
   onOpenAuth: () => void;
+  onOpenShare: () => void;
   onLogout: () => void;
 }
 
@@ -32,6 +33,7 @@ export const SideMenu: React.FC<SideMenuProps> = ({
   activeSlug,
   isLoggingOut,
   onOpenAuth,
+  onOpenShare,
   onLogout,
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -161,20 +163,35 @@ export const SideMenu: React.FC<SideMenuProps> = ({
         <nav className="flex-1 flex flex-col justify-between py-4 overflow-y-auto">
           <ul className="flex flex-col gap-1 px-3">
             {activeSlug && (
-              <li>
-                <Link
-                  href={storeHref}
-                  onClick={onClose}
-                  className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-on-surface hover:bg-mint-subtle hover:text-primary transition-colors"
-                >
-                  <Icon
-                    name="restaurant_menu"
-                    size={20}
-                    className="text-primary"
-                  />
-                  <span>Carta del restaurante</span>
-                </Link>
-              </li>
+              <>
+                <li>
+                  <Link
+                    href={storeHref}
+                    onClick={onClose}
+                    className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-on-surface hover:bg-mint-subtle hover:text-primary transition-colors"
+                  >
+                    <Icon
+                      name="restaurant_menu"
+                      size={20}
+                      className="text-primary"
+                    />
+                    <span>Carta del restaurante</span>
+                  </Link>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenShare();
+                    }}
+                    className="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-on-surface hover:bg-mint-subtle hover:text-primary transition-colors cursor-pointer text-left"
+                  >
+                    <Icon name="share" size={20} className="text-primary" />
+                    <span>Compartir local</span>
+                  </button>
+                </li>
+              </>
             )}
 
             {activeSlug && user && (

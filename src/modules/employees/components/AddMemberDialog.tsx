@@ -33,13 +33,15 @@ const ALL_STAFF_ROLES: TenantStaffRole[] = [
   "ADMIN",
   "COCINERO",
   "REPARTIDOR",
+  "MESERO",
 ];
 
 const ROLE_DESCRIPTIONS: Record<TenantStaffRole, string> = {
   OWNER: "Control total del restaurante, pagos, configuración y equipo.",
-  ADMIN: "Gestión de pedidos, catálogo, clientes, cocineros y repartidores.",
+  ADMIN: "Gestión de pedidos, catálogo, clientes, cocineros, repartidores y meseros.",
   COCINERO: "Acceso a la pantalla de cocina para preparar pedidos y marcarlos listos.",
   REPARTIDOR: "Consulta de entregas asignadas, confirmación de entrega y ubicación en ruta.",
+  MESERO: "Registro de pedidos para mesa y entrega de pedidos en salón o para llevar.",
 };
 
 export function AddMemberDialog({

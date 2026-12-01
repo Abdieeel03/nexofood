@@ -37,6 +37,7 @@ type PlanSortField =
   | "name"
   | "price"
   | "billingCycleDays"
+  | "trialDays"
   | "maxProducts"
   | "isActive"
   | "updatedAt";
@@ -45,6 +46,7 @@ const SORT_LABELS: Record<PlanSortField, string> = {
   name: "Nombre del plan",
   price: "Precio",
   billingCycleDays: "Ciclo",
+  trialDays: "Prueba gratis",
   maxProducts: "Límite productos",
   isActive: "Estado",
   updatedAt: "Actualizado",
@@ -97,6 +99,7 @@ export function SuperadminPlansView() {
       name: "",
       price: 59.9,
       billingCycleDays: 30,
+      trialDays: 0,
       maxProducts: 50,
       isActive: true,
     },
@@ -110,6 +113,7 @@ export function SuperadminPlansView() {
       name: "",
       price: 59.9,
       billingCycleDays: 30,
+      trialDays: 0,
       maxProducts: 50,
       isActive: true,
     });
@@ -133,6 +137,7 @@ export function SuperadminPlansView() {
         name: detail.name,
         price: detail.price,
         billingCycleDays: detail.billingCycleDays,
+        trialDays: detail.trialDays ?? 0,
         maxProducts: detail.maxProducts,
         isActive: detail.isActive,
       });
@@ -151,6 +156,7 @@ export function SuperadminPlansView() {
         name: values.name.trim(),
         price: values.price,
         billingCycleDays: values.billingCycleDays,
+        trialDays: Number.isFinite(values.trialDays) ? values.trialDays : 0,
         maxProducts: unlimitedProducts ? null : (values.maxProducts ?? null),
         isActive: values.isActive ?? true,
       });
@@ -244,6 +250,8 @@ export function SuperadminPlansView() {
           return factor * (a.price - b.price);
         case "billingCycleDays":
           return factor * (a.billingCycleDays - b.billingCycleDays);
+        case "trialDays":
+          return factor * ((a.trialDays ?? 0) - (b.trialDays ?? 0));
         case "maxProducts": {
           const aVal = a.maxProducts ?? Number.MAX_SAFE_INTEGER;
           const bVal = b.maxProducts ?? Number.MAX_SAFE_INTEGER;
@@ -401,6 +409,12 @@ export function SuperadminPlansView() {
                     onSort={() => handleSort("billingCycleDays")}
                   />
                   <SuperadminSortableTh
+                    label="Prueba gratis"
+                    isActive={sortField === "trialDays"}
+                    direction={sortDirection}
+                    onSort={() => handleSort("trialDays")}
+                  />
+                  <SuperadminSortableTh
                     label="Límite productos"
                     isActive={sortField === "maxProducts"}
                     direction={sortDirection}
@@ -440,6 +454,9 @@ export function SuperadminPlansView() {
                       <td data-label="Ciclo" className="px-4 py-3.5">
                         <div className="h-4 w-16 rounded bg-surface-container-high" />
                       </td>
+                      <td data-label="Prueba gratis" className="px-4 py-3.5">
+                        <div className="h-4 w-16 rounded bg-surface-container-high" />
+                      </td>
                       <td data-label="Límite productos" className="px-4 py-3.5">
                         <div className="h-4 w-20 rounded bg-surface-container-high" />
                       </td>
@@ -456,7 +473,7 @@ export function SuperadminPlansView() {
                   ))
                 ) : filteredAndSortedPlans.length === 0 ? (
                   <tr>
-                    <td colSpan={7} data-label="" className="p-8">
+                    <td colSpan={8} data-label="" className="p-8">
                       <div className="flex flex-col items-center justify-center text-center py-6">
                         <div className="h-12 w-12 rounded-2xl bg-surface-container flex items-center justify-center text-outline mb-3">
                           <Icon name="workspace_premium" size={26} />
@@ -497,6 +514,20 @@ export function SuperadminPlansView() {
                         className="px-4 py-3.5 text-on-surface-variant tabular-nums align-middle"
                       >
                         {row.billingCycleDays} días
+                      </td>
+                      <td
+                        data-label="Prueba gratis"
+                        className="px-4 py-3.5 tabular-nums align-middle"
+                      >
+                        {row.trialDays > 0 ? (
+                          <Badge variant="info" size="sm">
+                            {row.trialDays} días
+                          </Badge>
+                        ) : (
+                          <span className="text-xs text-on-surface-variant">
+                            Sin prueba
+                          </span>
+                        )}
                       </td>
                       <td
                         data-label="Límite productos"
@@ -726,6 +757,51 @@ export function SuperadminPlansView() {
                   </p>
                 )}
               </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor={`${baseId}-plan-trialDays`}
+                className="block text-sm font-semibold text-on-surface mb-1"
+              >
+                Días de prueba gratuita
+              </label>
+              <span
+                id={`${baseId}-plan-trialDays-hint`}
+                className="block text-xs text-on-surface-variant mb-1.5"
+              >
+                0 = sin prueba gratuita. Máximo 365 días (requiere tarjeta sin cobro inmediato).
+              </span>
+              <input
+                id={`${baseId}-plan-trialDays`}
+                type="text"
+                inputMode="numeric"
+                placeholder="0"
+                aria-invalid={form.formState.errors.trialDays ? "true" : "false"}
+                aria-describedby={
+                  form.formState.errors.trialDays
+                    ? `${baseId}-plan-trialDays-hint ${baseId}-plan-trialDays-err`
+                    : `${baseId}-plan-trialDays-hint`
+                }
+                onKeyDown={(e) => handleNumericKeyDown(e)}
+                {...withInputFilter(
+                  form.register("trialDays", {
+                    setValueAs: (v) =>
+                      v === "" || v === null || v === undefined ? 0 : Number(v),
+                  }),
+                  filterIntegerInput
+                )}
+                className={`${inputClass} tabular-nums`}
+              />
+              {form.formState.errors.trialDays && (
+                <p
+                  id={`${baseId}-plan-trialDays-err`}
+                  className="mt-1 flex items-center gap-1 text-xs font-semibold text-error"
+                >
+                  <Icon name="error" size={14} />
+                  <span>{form.formState.errors.trialDays.message}</span>
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">

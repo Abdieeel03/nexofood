@@ -16,6 +16,7 @@ import {
   ORDER_STATUS_META,
 } from "@/lib/order-state-machine";
 import { buildStoreHref } from "@/lib/store-url";
+import { downloadReceiptPdf } from "@/modules/billing/lib/download-receipt-pdf";
 import type { OrderResponse } from "@/schemas/order.schema";
 import { useStoreUi } from "@/stores/store-ui.store";
 import { useCancelOrderMutation } from "../../mutations/use-checkout-mutation";
@@ -37,6 +38,8 @@ export const StorefrontOrdersView: React.FC<StorefrontOrdersViewProps> = ({
 
   const [page, setPage] = useState(0);
   const [detailOrderId, setDetailOrderId] = useState<string | null>(null);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const [cancelOrderTarget, setCancelOrderTarget] =
     useState<OrderResponse | null>(null);
   const [cancelReason, setCancelReason] = useState("");
@@ -480,10 +483,38 @@ export const StorefrontOrdersView: React.FC<StorefrontOrdersViewProps> = ({
                   <dd>{orderDetail.deliveryAddress}</dd>
                 </div>
               )}
+              {orderDetail.receiptNumber && (
+                <div>
+                  <dt className="font-bold text-on-surface">
+                    {orderDetail.billingType === "FACTURA" ? "Factura" : "Boleta"}
+                  </dt>
+                  <dd className="tabular-nums font-bold text-primary">
+                    {orderDetail.receiptNumber}
+                  </dd>
+                </div>
+              )}
+              {orderDetail.dni && (
+                <div>
+                  <dt className="font-bold text-on-surface">DNI</dt>
+                  <dd className="tabular-nums">
+                    {orderDetail.dni}
+                    {orderDetail.customerBillingName ? ` · ${orderDetail.customerBillingName}` : ""}
+                  </dd>
+                </div>
+              )}
               {orderDetail.ruc && (
                 <div>
                   <dt className="font-bold text-on-surface">RUC</dt>
-                  <dd className="tabular-nums">{orderDetail.ruc}</dd>
+                  <dd className="tabular-nums">
+                    {orderDetail.ruc}
+                    {orderDetail.businessName ? ` · ${orderDetail.businessName}` : ""}
+                  </dd>
+                </div>
+              )}
+              {orderDetail.fiscalAddress && (
+                <div>
+                  <dt className="font-bold text-on-surface">Dirección fiscal</dt>
+                  <dd>{orderDetail.fiscalAddress}</dd>
                 </div>
               )}
               {orderDetail.deliveryStaffName && (
@@ -500,7 +531,36 @@ export const StorefrontOrdersView: React.FC<StorefrontOrdersViewProps> = ({
               )}
             </dl>
 
+            {pdfError && (
+              <Alert variant="danger">{pdfError}</Alert>
+            )}
+
             <div className="flex flex-wrap justify-end gap-3 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                isLoading={downloadingPdf}
+                icon="picture_as_pdf"
+                onClick={async () => {
+                  setPdfError(null);
+                  setDownloadingPdf(true);
+                  try {
+                    const file = `${orderDetail.receiptNumber || orderDetail.orderNumber}.pdf`;
+                    await downloadReceiptPdf(
+                      `/store/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderDetail.id)}/receipt.pdf`,
+                      file
+                    );
+                  } catch (err) {
+                    setPdfError(getApiErrorMessage(err, "No se pudo descargar el ticket PDF."));
+                  } finally {
+                    setDownloadingPdf(false);
+                  }
+                }}
+              >
+                {orderDetail.receiptNumber
+                  ? `Descargar ${orderDetail.billingType === "FACTURA" ? "Factura" : "Boleta"} PDF`
+                  : "Descargar Nota de Pedido PDF"}
+              </Button>
               {orderDetail.deliveryType === "DELIVERY" && (
                 <Link
                   href={buildStoreHref(

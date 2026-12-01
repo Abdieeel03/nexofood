@@ -69,6 +69,7 @@ export function AdminPlansView() {
       name: "",
       price: 59.9,
       billingCycleDays: 30,
+      trialDays: 0,
       maxProducts: 50,
       isActive: true,
     },
@@ -82,6 +83,7 @@ export function AdminPlansView() {
       name: "",
       price: 59.9,
       billingCycleDays: 30,
+      trialDays: 0,
       maxProducts: 50,
       isActive: true,
     });
@@ -105,6 +107,7 @@ export function AdminPlansView() {
         name: detail.name,
         price: detail.price,
         billingCycleDays: detail.billingCycleDays,
+        trialDays: detail.trialDays ?? 0,
         maxProducts: detail.maxProducts,
         isActive: detail.isActive,
       });
@@ -123,6 +126,7 @@ export function AdminPlansView() {
         name: values.name.trim(),
         price: values.price,
         billingCycleDays: values.billingCycleDays,
+        trialDays: Number.isFinite(values.trialDays) ? values.trialDays : 0,
         maxProducts: unlimitedProducts ? null : (values.maxProducts ?? null),
         isActive: values.isActive ?? true,
       });
@@ -234,6 +238,18 @@ export function AdminPlansView() {
       render: (row) => (
         <span className="tabular-nums">{row.billingCycleDays} días</span>
       ),
+    },
+    {
+      key: "trialDays",
+      header: "Prueba gratis",
+      render: (row) =>
+        row.trialDays > 0 ? (
+          <Badge variant="info" size="sm">
+            {row.trialDays} días
+          </Badge>
+        ) : (
+          <span className="text-xs text-on-surface-variant">Sin prueba</span>
+        ),
     },
     {
       key: "maxProducts",
@@ -466,6 +482,39 @@ export function AdminPlansView() {
                   </p>
                 )}
               </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor={`${baseId}-plan-trialDays`}
+                className="block text-sm font-semibold text-on-surface mb-1"
+              >
+                Días de prueba gratuita
+              </label>
+              <span className="block text-xs text-on-surface-variant mb-1.5">
+                0 = sin prueba gratuita. Máximo 365 días (requiere tarjeta sin cobro inmediato).
+              </span>
+              <input
+                id={`${baseId}-plan-trialDays`}
+                type="text"
+                inputMode="numeric"
+                placeholder="0"
+                aria-invalid={Boolean(form.formState.errors.trialDays)}
+                onKeyDown={(e) => handleNumericKeyDown(e)}
+                {...withInputFilter(
+                  form.register("trialDays", {
+                    setValueAs: (v) =>
+                      v === "" || v === null || v === undefined ? 0 : Number(v),
+                  }),
+                  filterIntegerInput
+                )}
+                className={`${inputClass} tabular-nums`}
+              />
+              {form.formState.errors.trialDays && (
+                <p className="mt-1 text-xs font-semibold text-error">
+                  {form.formState.errors.trialDays.message}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">

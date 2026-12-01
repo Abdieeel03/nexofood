@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
@@ -17,6 +17,10 @@ import {
 import type { DeliveryType } from "@/schemas/common.schema";
 import { orderCheckoutRequestSchema } from "@/schemas/order.schema";
 import { useStoreUi } from "@/stores/store-ui.store";
+import {
+  useDniLookup,
+  useRucLookup,
+} from "@/modules/billing/hooks/use-document-lookup";
 import { useActiveStoreSlug } from "../../hooks/use-active-store-slug";
 import { useCheckoutMutation } from "../../mutations/use-checkout-mutation";
 import { useDeliveryEstimateQuery } from "../../queries/use-delivery-estimate-query";
@@ -29,6 +33,7 @@ import {
   useStorefrontMenuQuery,
   useTenantBySlugQuery,
 } from "../../queries/use-storefront-catalog-queries";
+import { DeliveryPromoCard } from "../DeliveryPromoCard/DeliveryPromoCard";
 
 const DELIVERY_OPTIONS: Array<{
   value: DeliveryType;
@@ -151,9 +156,64 @@ const CheckoutModalContent: React.FC<CheckoutModalContentProps> = ({
   const [customLng, setCustomLng] = useState<number | null>(
     () => matchingPreview?.longitude ?? null
   );
+  const [billingType, setBillingType] = useState<"BOLETA" | "FACTURA">("BOLETA");
+  const [dni, setDni] = useState("");
+  const [customerBillingName, setCustomerBillingName] = useState("");
   const [ruc, setRuc] = useState("");
+  const [businessName, setBusinessName] = useState("");
+  const [fiscalAddress, setFiscalAddress] = useState("");
   const [notes, setNotes] = useState(() => cart?.notes ?? "");
   const [validationError, setValidationError] = useState<string | null>(null);
+
+  const billingEnabled = Boolean(
+    tenant?.billingEnabled ?? menu?.billingEnabled
+  );
+  const allowsInvoice = Boolean(
+    menu?.allowsInvoice ??
+      (tenant?.billingEnabled && (tenant?.allowInvoice ?? true))
+  );
+  const effectiveBillingType: "BOLETA" | "FACTURA" = allowsInvoice
+    ? billingType
+    : "BOLETA";
+
+  const dniLookup = useDniLookup(
+    billingEnabled && effectiveBillingType === "BOLETA" ? dni : ""
+  );
+  const rucLookup = useRucLookup(
+    billingEnabled && effectiveBillingType === "FACTURA" ? ruc : ""
+  );
+
+  useEffect(() => {
+    if (effectiveBillingType !== "BOLETA") return;
+    if (!/^\d{8}$/.test(dni.trim())) {
+      if (customerBillingName) setCustomerBillingName("");
+      return;
+    }
+    if (dniLookup.data && !dniLookup.data.unavailable && dniLookup.data.fullName) {
+      if (dniLookup.data.fullName !== customerBillingName) {
+        setCustomerBillingName(dniLookup.data.fullName);
+      }
+    }
+  }, [effectiveBillingType, dni, dniLookup.data, customerBillingName]);
+
+  useEffect(() => {
+    if (effectiveBillingType !== "FACTURA") return;
+    const trimmed = ruc.trim();
+    if (!/^(10|20)\d{9}$/.test(trimmed)) {
+      if (businessName) setBusinessName("");
+      if (fiscalAddress) setFiscalAddress("");
+      return;
+    }
+    if (rucLookup.data && !rucLookup.data.unavailable) {
+      if (rucLookup.data.businessName && rucLookup.data.businessName !== businessName) {
+        setBusinessName(rucLookup.data.businessName);
+      }
+      const nextAddress = rucLookup.data.fiscalAddress ?? "";
+      if (nextAddress !== fiscalAddress) {
+        setFiscalAddress(nextAddress);
+      }
+    }
+  }, [effectiveBillingType, ruc, rucLookup.data, businessName, fiscalAddress]);
 
   const effectiveAddressMode: "saved" | "custom" =
     addresses.length === 0
@@ -191,7 +251,8 @@ const CheckoutModalContent: React.FC<CheckoutModalContentProps> = ({
     slug,
     activeLat,
     activeLng,
-    deliveryType === "DELIVERY" && Boolean(tenant?.isActive ?? true)
+    deliveryType === "DELIVERY" && Boolean(tenant?.isActive ?? true),
+    cart?.total ?? null
   );
 
   const addressGeocode = useAddressGeocode({
@@ -209,6 +270,9 @@ const CheckoutModalContent: React.FC<CheckoutModalContentProps> = ({
     onResolved: ({ latitude, longitude }) => {
       setCustomLat(latitude);
       setCustomLng(longitude);
+    },
+    onAddressTextResolved: (displayName) => {
+      setCustomAddress(displayName);
     },
   });
 
@@ -242,11 +306,42 @@ const CheckoutModalContent: React.FC<CheckoutModalContentProps> = ({
         ? !tenant.onlinePaymentsEnabled
         : false;
 
+  const freeDeliveryThreshold =
+    tenant?.freeDeliveryMinSubtotal ?? menu?.freeDeliveryMinSubtotal ?? null;
+  const maxDeliveryCap = tenant?.maxDeliveryFee ?? menu?.maxDeliveryFee ?? null;
+  const isFreeDeliveryReached =
+    deliveryType === "DELIVERY" &&
+    freeDeliveryThreshold !== null &&
+    freeDeliveryThreshold > 0 &&
+    cart.total >= freeDeliveryThreshold;
+
+  const fallbackDeliveryFee = (() => {
+    const base = tenant?.defaultDeliveryFee ?? 0;
+    const capped =
+      maxDeliveryCap !== null && maxDeliveryCap >= 0
+        ? Math.min(base, maxDeliveryCap)
+        : base;
+    return isFreeDeliveryReached ? 0 : capped;
+  })();
+
   const applicableDeliveryFee =
     deliveryType === "DELIVERY"
       ? estimate?.withinCoverage
         ? estimate.deliveryFee
-        : (tenant?.defaultDeliveryFee ?? 0)
+        : fallbackDeliveryFee
+      : 0;
+
+  const freeDeliveryApplied =
+    deliveryType === "DELIVERY" &&
+    Boolean(estimate?.withinCoverage ? estimate.freeDeliveryApplied : isFreeDeliveryReached);
+
+  const originalDeliveryFee =
+    deliveryType === "DELIVERY"
+      ? (estimate?.withinCoverage ? estimate.originalDeliveryFee : undefined) ??
+        Math.min(
+          tenant?.defaultDeliveryFee ?? 0,
+          maxDeliveryCap ?? Number.POSITIVE_INFINITY
+        )
       : 0;
 
   const estimatedTotal = cart.total + applicableDeliveryFee;
@@ -324,13 +419,65 @@ const CheckoutModalContent: React.FC<CheckoutModalContentProps> = ({
       }
     }
 
+    if (billingEnabled) {
+      if (effectiveBillingType === "BOLETA") {
+        if (dniLookup.isLoading) {
+          setValidationError("Esperando verificación del DNI en RENIEC...");
+          return;
+        }
+        if (dniLookup.errorMessage) {
+          setValidationError(dniLookup.errorMessage);
+          return;
+        }
+      } else {
+        if (rucLookup.isLoading) {
+          setValidationError("Esperando verificación del RUC en SUNAT...");
+          return;
+        }
+        if (rucLookup.errorMessage) {
+          setValidationError(rucLookup.errorMessage);
+          return;
+        }
+        if (rucLookup.data && !rucLookup.data.unavailable && !rucLookup.data.activeAndHabido) {
+          setValidationError("El RUC ingresado no se encuentra ACTIVO y HABIDO en SUNAT.");
+          return;
+        }
+      }
+    }
+
+    const billingPayload = billingEnabled
+      ? {
+          billingType: effectiveBillingType,
+          dni:
+            effectiveBillingType === "BOLETA" && dni.trim()
+              ? dni.trim()
+              : undefined,
+          customerBillingName:
+            effectiveBillingType === "BOLETA" && customerBillingName.trim()
+              ? customerBillingName.trim()
+              : undefined,
+          ruc:
+            effectiveBillingType === "FACTURA" && ruc.trim()
+              ? ruc.trim()
+              : undefined,
+          businessName:
+            effectiveBillingType === "FACTURA" && businessName.trim()
+              ? businessName.trim()
+              : undefined,
+          fiscalAddress:
+            effectiveBillingType === "FACTURA" && fiscalAddress.trim()
+              ? fiscalAddress.trim()
+              : undefined,
+        }
+      : {};
+
     const rawPayload =
       deliveryType === "DELIVERY"
         ? effectiveAddressMode === "saved" && selectedSavedAddress
           ? {
               deliveryType,
               customerAddressId: selectedSavedAddress.id,
-              ruc: ruc.trim() ? ruc.trim() : undefined,
+              ...billingPayload,
               notes: notes.trim() ? notes.trim() : undefined,
             }
           : {
@@ -338,12 +485,12 @@ const CheckoutModalContent: React.FC<CheckoutModalContentProps> = ({
               deliveryAddress: customAddress.trim(),
               deliveryLatitude: customLat,
               deliveryLongitude: customLng,
-              ruc: ruc.trim() ? ruc.trim() : undefined,
+              ...billingPayload,
               notes: notes.trim() ? notes.trim() : undefined,
             }
         : {
             deliveryType,
-            ruc: ruc.trim() ? ruc.trim() : undefined,
+            ...billingPayload,
             notes: notes.trim() ? notes.trim() : undefined,
           };
 
@@ -527,68 +674,43 @@ const CheckoutModalContent: React.FC<CheckoutModalContentProps> = ({
               </div>
             </fieldset>
           ) : (
-            <div className="space-y-4">
-              <div>
-                <label
-                  htmlFor="checkout-delivery-address"
-                  className="block text-sm font-semibold text-on-surface mb-1"
-                >
-                  Dirección de entrega{" "}
-                  <span aria-hidden="true" className="text-error">
-                    *
-                  </span>
-                </label>
-                <textarea
-                  id="checkout-delivery-address"
-                  name="deliveryAddress"
-                  autoComplete="street-address"
-                  rows={2}
-                  maxLength={255}
-                  required
-                  value={customAddress}
-                  onChange={(e) => setCustomAddress(e.target.value)}
-                  placeholder="Ej. Calle Las Begonias 441, San Isidro (Dpto 302)"
-                  className="w-full rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2.5 text-on-surface placeholder:text-outline focus:bg-surface-card focus:border-primary focus:outline-none"
-                />
-                <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-                  <p
-                    role="status"
-                    className="text-xs text-on-surface-variant"
-                  >
-                    {addressGeocode.isGeocoding
-                      ? "Ubicando dirección en el mapa..."
-                      : addressGeocode.isManuallyAdjusted
-                        ? "Punto ajustado manualmente en el mapa (tu dirección escrita se mantiene intacta)."
-                        : addressGeocode.lastMatchedDisplayName
-                          ? "El mapa se ubicó según tu dirección. Puedes mover el marcador para afinar el punto exacto."
-                          : ""}
-                  </p>
-                  {customAddress.trim().length >= 5 && (
-                    <button
-                      type="button"
-                      onClick={() => void addressGeocode.syncFromAddressNow()}
-                      className="text-xs font-semibold text-primary hover:underline cursor-pointer"
-                    >
-                      Ubicar en el mapa según dirección
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <MapPicker
-                latitude={customLat}
-                longitude={customLng}
-                onChange={({ latitude, longitude }) => {
-                  setCustomLat(latitude);
-                  setCustomLng(longitude);
-                  addressGeocode.markManuallyAdjusted();
-                }}
-                defaultCenter={storeCenter}
-                radiusKm={tenant?.deliveryRadiusKm ?? null}
-                heightClassName="h-60"
-                label="Ubicación exacta en el mapa (obligatorio para delivery)"
-              />
-            </div>
+            <MapPicker
+              latitude={customLat}
+              longitude={customLng}
+              onChange={({ latitude, longitude }, meta) => {
+                setCustomLat(latitude);
+                setCustomLng(longitude);
+                addressGeocode.markManuallyAdjusted();
+                void addressGeocode.resolveAddressFromCoords(
+                  latitude,
+                  longitude,
+                  {
+                    force:
+                      meta?.source === "click" ||
+                      meta?.source === "geolocation",
+                  }
+                );
+              }}
+              defaultCenter={storeCenter}
+              coverageCenter={storeCenter ?? null}
+              coverageCenterLabel={tenant?.name ?? "Local"}
+              radiusKm={tenant?.deliveryRadiusKm ?? null}
+              addressInputId="checkout-delivery-address"
+              addressName="deliveryAddress"
+              addressRequired
+              addressValue={customAddress}
+              onAddressChange={setCustomAddress}
+              onAddressSearch={() => void addressGeocode.syncFromAddressNow()}
+              addressSuggestions={addressGeocode.suggestions}
+              onSelectSuggestion={addressGeocode.selectSuggestion}
+              onClearSuggestions={addressGeocode.clearSuggestions}
+              addressPlaceholder="Ej. Calle Las Begonias 441, San Isidro"
+              isSearchingAddress={addressGeocode.isGeocoding}
+              isReverseGeocoding={addressGeocode.isReverseGeocoding}
+              geocodeError={addressGeocode.geocodeError}
+              heightClassName="h-72 sm:h-80"
+              label="Dirección y punto exacto de entrega"
+            />
           )}
 
           {isCheckingCoverage && (
@@ -617,68 +739,355 @@ const CheckoutModalContent: React.FC<CheckoutModalContentProps> = ({
                 Distancia lineal: {estimate.straightDistanceKm.toFixed(2)} km ·
                 Ruta estimada: {estimate.estimatedRouteDistanceKm.toFixed(2)} km
                 {estimate.withinCoverage &&
-                  ` · Tarifa: ${formatCurrencyPEN(estimate.deliveryFee)}`}
+                  (estimate.freeDeliveryApplied
+                    ? ` · Tarifa: ¡Gratis!${
+                        estimate.originalDeliveryFee !== undefined &&
+                        estimate.originalDeliveryFee > 0
+                          ? ` (antes ${formatCurrencyPEN(estimate.originalDeliveryFee)})`
+                          : ""
+                      }`
+                    : ` · Tarifa: ${formatCurrencyPEN(estimate.deliveryFee)}${
+                        estimate.cappedByMaxFee ? " (tope máx.)" : ""
+                      }`)}
                 {!estimate.withinCoverage &&
                   estimate.maxDeliveryRadiusKm !== null &&
                   ` · Radio máximo: ${estimate.maxDeliveryRadiusKm.toFixed(2)} km`}
               </p>
             </Alert>
           )}
+
+          <DeliveryPromoCard
+            freeDeliveryMinSubtotal={freeDeliveryThreshold}
+            maxDeliveryFee={maxDeliveryCap}
+            cartSubtotal={cart.total}
+            deliveryEnabled
+            variant="compact"
+          />
         </section>
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div>
-          <label
-            htmlFor="checkout-ruc"
-            className="block text-sm font-semibold text-on-surface mb-1"
-          >
-            RUC para facturación{" "}
-            <span className="font-normal text-on-surface-variant">
-              (opcional, 11 dígitos)
-            </span>
-          </label>
-          <input
-            id="checkout-ruc"
-            name="ruc"
-            type="text"
-            inputMode="numeric"
-            maxLength={11}
-            value={ruc}
-            onKeyDown={(e) => handleNumericKeyDown(e)}
-            onChange={(e) =>
-              setRuc(filterIntegerInput(e.target.value, { maxLength: 11 }))
-            }
-            placeholder="20100047218"
-            aria-invalid={
-              ruc.length > 0 && !validatePeruRuc(ruc).isValid ? true : undefined
-            }
-            aria-describedby={ruc.length > 0 ? "checkout-ruc-status" : undefined}
-            className="w-full rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2.5 text-on-surface placeholder:text-outline focus:bg-surface-card focus:border-primary focus:outline-none tabular-nums"
-          />
-          {ruc.length > 0 && (() => {
-            const rucCheck = validatePeruRuc(ruc);
-            return (
-              <p
-                id="checkout-ruc-status"
-                className={`mt-1 flex items-center gap-1 text-xs font-semibold ${
-                  rucCheck.isValid ? "text-primary" : "text-error"
-                }`}
-              >
-                <Icon
-                  name={rucCheck.isValid ? "check_circle" : "error"}
-                  size={14}
-                />
-                <span>
-                  {rucCheck.isValid
-                    ? "RUC válido (11 dígitos)"
-                    : ruc.length < 11
-                      ? `Faltan ${11 - ruc.length} dígitos (${ruc.length}/11)`
-                      : rucCheck.reason}
-                </span>
+        <div className="space-y-3">
+          {!billingEnabled ? (
+            <div className="rounded-xl border border-outline-variant/60 bg-surface-container-low p-3.5 text-xs text-on-surface-variant space-y-1">
+              <p className="font-bold text-on-surface flex items-center gap-1.5">
+                <Icon name="receipt_long" size={16} className="text-primary" />
+                <span>Nota de pedido interna</span>
               </p>
-            );
-          })()}
+              <p>
+                Este comercio no emite boletas ni facturas electrónicas. Al completar tu pago recibirás tu ticket de Nota de Pedido en PDF.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div>
+                <span className="block text-sm font-semibold text-on-surface mb-1.5">
+                  Comprobante de pago
+                </span>
+                <div
+                  role="radiogroup"
+                  aria-label="Tipo de comprobante"
+                  className={`grid gap-2 ${allowsInvoice ? "grid-cols-2" : "grid-cols-1"}`}
+                >
+                  {(allowsInvoice ? (["BOLETA", "FACTURA"] as const) : (["BOLETA"] as const)).map((type) => {
+                    const selected = effectiveBillingType === type;
+                    return (
+                      <button
+                        key={type}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        onClick={() => {
+                          setBillingType(type);
+                          setValidationError(null);
+                        }}
+                        className={`rounded-xl border px-3 py-2 text-sm font-semibold transition-colors ${
+                          selected
+                            ? "border-primary bg-primary/10 text-primary"
+                            : "border-outline-variant bg-surface-container-low text-on-surface-variant hover:text-on-surface"
+                        }`}
+                      >
+                        {type === "BOLETA" ? "Boleta" : "Factura"}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {effectiveBillingType === "BOLETA" ? (
+                <div className="space-y-3">
+                  <div>
+                    <label
+                      htmlFor="checkout-dni"
+                      className="block text-sm font-semibold text-on-surface mb-1"
+                    >
+                      DNI{" "}
+                      <span className="font-normal text-on-surface-variant">
+                        (8 dígitos)
+                      </span>
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="checkout-dni"
+                        name="dni"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={8}
+                        value={dni}
+                        onKeyDown={(e) => handleNumericKeyDown(e)}
+                        onChange={(e) => {
+                          const next = filterIntegerInput(e.target.value, { maxLength: 8 });
+                          setDni(next);
+                          if (next.length < 8) setCustomerBillingName("");
+                        }}
+                        placeholder="12345678"
+                        aria-invalid={
+                          dni.length > 0 && !/^\d{8}$/.test(dni) ? true : undefined
+                        }
+                        aria-describedby={dni.length > 0 ? "checkout-dni-status" : undefined}
+                        className="w-full rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2.5 pr-10 text-on-surface placeholder:text-outline focus:bg-surface-card focus:border-primary focus:outline-none tabular-nums"
+                      />
+                      {dniLookup.isLoading && (
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-primary">
+                          <Icon name="sync" size={16} className="animate-spin" />
+                        </span>
+                      )}
+                    </div>
+                    {dni.length > 0 && (
+                      <p
+                        id="checkout-dni-status"
+                        className={`mt-1 flex items-center gap-1 text-xs font-semibold ${
+                          !/^\d{8}$/.test(dni) || dniLookup.errorMessage
+                            ? "text-error"
+                            : dniLookup.isFallback
+                              ? "text-amber-600 dark:text-amber-400"
+                              : "text-primary"
+                        }`}
+                      >
+                        <Icon
+                          name={
+                            !/^\d{8}$/.test(dni) || dniLookup.errorMessage
+                              ? "error"
+                              : dniLookup.isFallback
+                                ? "warning"
+                                : "check_circle"
+                          }
+                          size={14}
+                        />
+                        <span>
+                          {!/^\d{8}$/.test(dni)
+                            ? `Faltan ${8 - dni.length} dígitos (${dni.length}/8)`
+                            : dniLookup.errorMessage
+                              ? dniLookup.errorMessage
+                              : dniLookup.isFallback
+                                ? "No pudimos consultar RENIEC. Ingresa tu nombre manualmente."
+                                : dniLookup.isLoading
+                                  ? "Consultando RENIEC..."
+                                  : "DNI verificado en RENIEC"}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="checkout-dni-name"
+                      className="flex items-center gap-1.5 text-sm font-semibold text-on-surface mb-1"
+                    >
+                      <span>Nombre completo</span>
+                      {Boolean(dniLookup.data && !dniLookup.data.unavailable && dniLookup.data.fullName) && (
+                        <Icon name="lock" size={13} className="text-on-surface-variant" />
+                      )}
+                    </label>
+                    <input
+                      id="checkout-dni-name"
+                      name="customerBillingName"
+                      type="text"
+                      maxLength={255}
+                      value={customerBillingName}
+                      readOnly={!dniLookup.isFallback}
+                      onChange={(e) => setCustomerBillingName(e.target.value)}
+                      placeholder={
+                        dniLookup.isLoading
+                          ? "Consultando RENIEC..."
+                          : dniLookup.isFallback
+                            ? "Ingresa tus nombres y apellidos"
+                            : "Se completará automáticamente con tu DNI"
+                      }
+                      className={`w-full rounded-xl border border-outline-variant px-3.5 py-2.5 text-on-surface placeholder:text-outline focus:outline-none ${
+                        !dniLookup.isFallback
+                          ? "bg-surface-container-high/70 text-on-surface-variant cursor-not-allowed"
+                          : "bg-surface-container-low focus:bg-surface-card focus:border-primary"
+                      }`}
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <label
+                      htmlFor="checkout-ruc"
+                      className="block text-sm font-semibold text-on-surface mb-1"
+                    >
+                      RUC para facturación{" "}
+                      <span className="font-normal text-on-surface-variant">
+                        (10 o 20, 11 dígitos)
+                      </span>
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="checkout-ruc"
+                        name="ruc"
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={11}
+                        value={ruc}
+                        onKeyDown={(e) => handleNumericKeyDown(e)}
+                        onChange={(e) => {
+                          const next = filterIntegerInput(e.target.value, { maxLength: 11 });
+                          setRuc(next);
+                          if (next.length < 11) {
+                            setBusinessName("");
+                            setFiscalAddress("");
+                          }
+                        }}
+                        placeholder="20100047218"
+                        aria-invalid={
+                          ruc.length > 0 &&
+                          (!/^(10|20)\d{9}$/.test(ruc) || !validatePeruRuc(ruc).isValid)
+                            ? true
+                            : undefined
+                        }
+                        aria-describedby={ruc.length > 0 ? "checkout-ruc-status" : undefined}
+                        className="w-full rounded-xl border border-outline-variant bg-surface-container-low px-3.5 py-2.5 pr-10 text-on-surface placeholder:text-outline focus:bg-surface-card focus:border-primary focus:outline-none tabular-nums"
+                      />
+                      {rucLookup.isLoading && (
+                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-primary">
+                          <Icon name="sync" size={16} className="animate-spin" />
+                        </span>
+                      )}
+                    </div>
+                    {ruc.length > 0 && (() => {
+                      const rucCheck = validatePeruRuc(ruc);
+                      const startsWith10Or20 = /^(10|20)/.test(ruc);
+                      const isValidRuc = startsWith10Or20 && rucCheck.isValid;
+                      const isBadStatus = Boolean(
+                        rucLookup.data && !rucLookup.data.unavailable && !rucLookup.data.activeAndHabido
+                      );
+                      return (
+                        <p
+                          id="checkout-ruc-status"
+                          className={`mt-1 flex items-center gap-1 text-xs font-semibold ${
+                            !isValidRuc || rucLookup.errorMessage || isBadStatus
+                              ? "text-error"
+                              : rucLookup.isFallback
+                                ? "text-amber-600 dark:text-amber-400"
+                                : "text-primary"
+                          }`}
+                        >
+                          <Icon
+                            name={
+                              !isValidRuc || rucLookup.errorMessage || isBadStatus
+                                ? "error"
+                                : rucLookup.isFallback
+                                  ? "warning"
+                                  : "check_circle"
+                            }
+                            size={14}
+                          />
+                          <span>
+                            {!startsWith10Or20 && ruc.length >= 2
+                              ? "El RUC debe empezar con 10 o 20"
+                              : ruc.length < 11
+                                ? `Faltan ${11 - ruc.length} dígitos (${ruc.length}/11)`
+                                : !rucCheck.isValid
+                                  ? rucCheck.reason
+                                  : rucLookup.errorMessage
+                                    ? rucLookup.errorMessage
+                                    : rucLookup.isFallback
+                                      ? "No pudimos consultar SUNAT. Ingresa los datos manualmente."
+                                      : rucLookup.isLoading
+                                        ? "Consultando SUNAT..."
+                                        : isBadStatus
+                                          ? `RUC ${rucLookup.data?.status ?? ""} / ${rucLookup.data?.condition ?? ""}`
+                                          : `SUNAT: ${rucLookup.data?.status ?? "ACTIVO"} · ${rucLookup.data?.condition ?? "HABIDO"}`}
+                          </span>
+                        </p>
+                      );
+                    })()}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="checkout-business-name"
+                      className="flex items-center gap-1.5 text-sm font-semibold text-on-surface mb-1"
+                    >
+                      <span>Razón social</span>
+                      {Boolean(rucLookup.data && !rucLookup.data.unavailable && rucLookup.data.businessName) && (
+                        <Icon name="lock" size={13} className="text-on-surface-variant" />
+                      )}
+                    </label>
+                    <input
+                      id="checkout-business-name"
+                      name="businessName"
+                      type="text"
+                      maxLength={255}
+                      value={businessName}
+                      readOnly={!rucLookup.isFallback}
+                      onChange={(e) => setBusinessName(e.target.value)}
+                      placeholder={
+                        rucLookup.isLoading
+                          ? "Consultando SUNAT..."
+                          : rucLookup.isFallback
+                            ? "Ej. Restaurante NexoFood S.A.C."
+                            : "Se completará automáticamente con tu RUC"
+                      }
+                      className={`w-full rounded-xl border border-outline-variant px-3.5 py-2.5 text-on-surface placeholder:text-outline focus:outline-none ${
+                        !rucLookup.isFallback
+                          ? "bg-surface-container-high/70 text-on-surface-variant cursor-not-allowed"
+                          : "bg-surface-container-low focus:bg-surface-card focus:border-primary"
+                      }`}
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="checkout-fiscal-address"
+                      className="flex items-center gap-1.5 text-sm font-semibold text-on-surface mb-1"
+                    >
+                      <span>Dirección fiscal</span>
+                      {Boolean(rucLookup.data && !rucLookup.data.unavailable && rucLookup.data.fiscalAddress) && (
+                        <Icon name="lock" size={13} className="text-on-surface-variant" />
+                      )}
+                    </label>
+                    <input
+                      id="checkout-fiscal-address"
+                      name="fiscalAddress"
+                      type="text"
+                      maxLength={255}
+                      value={fiscalAddress}
+                      readOnly={!rucLookup.isFallback && !(ruc.startsWith("10") && rucLookup.data && !rucLookup.data.fiscalAddress)}
+                      onChange={(e) => setFiscalAddress(e.target.value)}
+                      placeholder={
+                        rucLookup.isLoading
+                          ? "Consultando SUNAT..."
+                          : ruc.startsWith("10") && rucLookup.data && !rucLookup.data.fiscalAddress
+                            ? "No registrada en SUNAT (opcional)"
+                            : rucLookup.isFallback
+                              ? "Ej. Av. Javier Prado Este 1234, San Isidro"
+                              : "Se completará automáticamente con tu RUC"
+                      }
+                      className={`w-full rounded-xl border border-outline-variant px-3.5 py-2.5 text-on-surface placeholder:text-outline focus:outline-none ${
+                        !rucLookup.isFallback && !(ruc.startsWith("10") && rucLookup.data && !rucLookup.data.fiscalAddress)
+                          ? "bg-surface-container-high/70 text-on-surface-variant cursor-not-allowed"
+                          : "bg-surface-container-low focus:bg-surface-card focus:border-primary"
+                      }`}
+                    />
+                  </div>
+                </div>
+              )}
+            </>
+          )}
         </div>
 
         <div>
@@ -737,9 +1146,31 @@ const CheckoutModalContent: React.FC<CheckoutModalContentProps> = ({
           <div className="flex items-center justify-between text-on-surface-variant">
             <dt>Costo de envío</dt>
             <dd className="font-semibold text-on-surface tabular-nums">
-              {deliveryType === "DELIVERY"
-                ? formatCurrencyPEN(applicableDeliveryFee)
-                : "S/ 0.00 (Sin envío)"}
+              {deliveryType === "DELIVERY" ? (
+                freeDeliveryApplied ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    {originalDeliveryFee > 0 && (
+                      <span className="line-through text-on-surface-variant font-normal">
+                        {formatCurrencyPEN(originalDeliveryFee)}
+                      </span>
+                    )}
+                    <span className="text-primary font-extrabold">
+                      ¡Gratis! (S/ 0.00)
+                    </span>
+                  </span>
+                ) : (
+                  <>
+                    {formatCurrencyPEN(applicableDeliveryFee)}
+                    {estimate?.cappedByMaxFee && (
+                      <span className="ml-1 text-xs font-semibold text-primary">
+                        (tope máx.)
+                      </span>
+                    )}
+                  </>
+                )
+              ) : (
+                "S/ 0.00 (Sin envío)"
+              )}
             </dd>
           </div>
           <div className="flex items-center justify-between pt-2 border-t border-outline-variant/50 text-base font-extrabold text-on-surface">

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { TenantRealtimeProvider } from "@/modules/realtime";
 import { TutorialProvider } from "@/modules/tutorials";
 import "@/modules/tutorials/styles/tutorials.css";
 import { useSessionTenant } from "./SessionTenantProvider";
@@ -48,6 +49,7 @@ export function AppShell({ children }: AppShellProps) {
 
   return (
     <TutorialProvider>
+      <TenantRealtimeProvider>
       <div className="min-h-screen flex bg-surface-base antialiased text-on-surface">
         <a
           href="#saas-main-content"
@@ -124,6 +126,7 @@ export function AppShell({ children }: AppShellProps) {
           </main>
         </div>
       </div>
+      </TenantRealtimeProvider>
     </TutorialProvider>
   );
 }

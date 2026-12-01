@@ -48,6 +48,7 @@ export const kitchenOrderResponseSchema = z.object({
   id: uuidSchema(),
   orderNumber: z.string(),
   deliveryType: deliveryTypeEnum,
+  tableNumber: z.string().nullable().optional(),
   status: kitchenOrderStatusEnum,
   customerFirstName: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),

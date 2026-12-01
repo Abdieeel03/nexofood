@@ -11,11 +11,13 @@ import { getInitials } from "@/lib/format";
 import { TENANT_STAFF_ROLE_META } from "@/lib/order-state-machine";
 import { storeKeys } from "@/modules/store/queries/keys";
 import {
+  canCreateTableOrder,
   canManageCustomers,
   canManageMembers,
   canManageSettings,
   canViewCatalog,
   canViewDeliveries,
+  canViewDispatch,
   canViewKds,
   canViewLiveTracking,
   canViewOrders,
@@ -381,6 +383,28 @@ export function Sidebar({ onCloseMobile }: SidebarProps) {
         href: "/orders",
         icon: "receipt_long",
         exact: true,
+      });
+
+      if (canCreateTableOrder(activeRole, systemRole)) {
+        tenantNavItems.push({
+          label: "Pedido en mesa",
+          href: "/orders/table",
+          icon: "table_restaurant",
+        });
+      }
+
+      if (canViewDispatch(activeRole, systemRole)) {
+        tenantNavItems.push({
+          label: "Despacho",
+          href: "/orders/dispatch",
+          icon: "local_shipping",
+        });
+      }
+
+      tenantNavItems.push({
+        label: "Historial",
+        href: "/orders/history",
+        icon: "history",
       });
     }
 

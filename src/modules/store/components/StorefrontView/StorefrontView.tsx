@@ -30,6 +30,7 @@ import {
   useTenantBySlugQuery,
 } from "../../queries/use-storefront-catalog-queries";
 import { CoverageEstimator } from "./CoverageEstimator";
+import { DeliveryPromoCard } from "../DeliveryPromoCard/DeliveryPromoCard";
 import { StoreProductCard } from "./StoreProductCard";
 
 interface StorefrontViewProps {
@@ -46,6 +47,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   const openCart = useStoreUi((s) => s.openCart);
   const openAuthDialog = useStoreUi((s) => s.openAuthDialog);
   const openProductDialog = useStoreUi((s) => s.openProductDialog);
+  const openShareDialog = useStoreUi((s) => s.openShareDialog);
 
   const { data: tenant = initialTenant } = useTenantBySlugQuery(
     slug,
@@ -320,14 +322,36 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                       <dt className="sr-only">Envío base</dt>
                       <dd className="tabular-nums">
                         Envío desde {formatCurrencyPEN(tenant.defaultDeliveryFee)}
+                        {tenant.maxDeliveryFee !== null &&
+                          ` · Máx. ${formatCurrencyPEN(tenant.maxDeliveryFee)}`}
                       </dd>
                     </div>
+                    {tenant.deliveryEnabled !== false &&
+                      tenant.freeDeliveryMinSubtotal !== null &&
+                      tenant.freeDeliveryMinSubtotal > 0 && (
+                        <div className="inline-flex items-center shrink-0">
+                          <Badge variant="success" size="sm">
+                            Delivery gratis ≥{" "}
+                            {formatCurrencyPEN(tenant.freeDeliveryMinSubtotal)}
+                          </Badge>
+                        </div>
+                      )}
                   </dl>
                 </div>
               </div>
 
-              {user && cart && cartUnitsCount > 0 && (
-                <div className="hidden lg:flex items-center shrink-0">
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="md"
+                  icon="share"
+                  iconPosition="left"
+                  onClick={openShareDialog}
+                >
+                  Compartir local
+                </Button>
+                {user && cart && cartUnitsCount > 0 && (
                   <Button
                     type="button"
                     variant="secondary"
@@ -335,11 +359,12 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                     icon="shopping_cart"
                     iconPosition="left"
                     onClick={openCart}
+                    className="hidden lg:inline-flex"
                   >
                     Ver pedido ({cartUnitsCount}) · {formatCurrencyPEN(cart.total)}
                   </Button>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -369,6 +394,18 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             explorar el menú, pero el checkout permanecerá deshabilitado
             temporalmente.
           </Alert>
+        )}
+
+        {!storeInactive && (
+          <DeliveryPromoCard
+            freeDeliveryMinSubtotal={
+              tenant.freeDeliveryMinSubtotal ?? menu.freeDeliveryMinSubtotal
+            }
+            maxDeliveryFee={tenant.maxDeliveryFee ?? menu.maxDeliveryFee}
+            cartSubtotal={cart?.total ?? null}
+            deliveryEnabled={tenant.deliveryEnabled !== false}
+            variant="banner"
+          />
         )}
 
         {!storeInactive && <CoverageEstimator tenant={tenant} />}

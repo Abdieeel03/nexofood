@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert } from "@/components/ui/Alert";
@@ -11,6 +11,7 @@ import { getApiErrorMessage, isApiError } from "@/lib/api-client";
 import { formatCurrencyPEN, formatDateTime } from "@/lib/format";
 import { PAYMENT_STATUS_META } from "@/lib/order-state-machine";
 import { buildStoreHref } from "@/lib/store-url";
+import { downloadReceiptPdf } from "@/modules/billing/lib/download-receipt-pdf";
 import { useStoreUi } from "@/stores/store-ui.store";
 import { getLastPaymentSessionKey } from "../../mutations/use-checkout-mutation";
 import { storeKeys } from "../../queries/keys";
@@ -32,6 +33,8 @@ export const CheckoutResultView: React.FC<CheckoutResultViewProps> = ({
   const queryClient = useQueryClient();
   const openAuthDialog = useStoreUi((s) => s.openAuthDialog);
   const invalidatedOnApprovalRef = useRef(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   const storedPaymentId = useSyncExternalStore<string | null | undefined>(
     noopSubscribe,
@@ -295,9 +298,36 @@ export const CheckoutResultView: React.FC<CheckoutResultViewProps> = ({
           </div>
         )}
 
+        {pdfError && <Alert variant="danger">{pdfError}</Alert>}
+
         <div className="flex flex-col sm:flex-row gap-3 pt-1">
           {isApproved ? (
             <>
+              {payment.orderId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  isLoading={downloadingPdf}
+                  icon="picture_as_pdf"
+                  onClick={async () => {
+                    if (!payment.orderId) return;
+                    setPdfError(null);
+                    setDownloadingPdf(true);
+                    try {
+                      await downloadReceiptPdf(
+                        `/store/${encodeURIComponent(slug)}/orders/${encodeURIComponent(payment.orderId)}/receipt.pdf`,
+                        `${payment.orderNumber || payment.orderId}.pdf`
+                      );
+                    } catch (err) {
+                      setPdfError(getApiErrorMessage(err, "No se pudo descargar el ticket PDF."));
+                    } finally {
+                      setDownloadingPdf(false);
+                    }
+                  }}
+                >
+                  Ticket PDF
+                </Button>
+              )}
               <Link
                 href={buildStoreHref(slug, "/orders")}
                 className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-outline-variant bg-surface-card text-sm font-bold text-on-surface hover:border-primary hover:text-primary transition-colors"

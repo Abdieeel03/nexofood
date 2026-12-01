@@ -34,6 +34,7 @@ const ALL_STAFF_ROLES: TenantStaffRole[] = [
   "ADMIN",
   "COCINERO",
   "REPARTIDOR",
+  "MESERO",
 ];
 
 export function EditMemberRoleDialog({

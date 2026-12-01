@@ -18,8 +18,20 @@ export const storeKeys = {
   productDetail: (slug: string, productId: string) =>
     ["store", slug, "product", productId] as const,
 
-  deliveryEstimate: (slug: string, lat: number | null, lng: number | null) =>
-    ["store", slug, "delivery-estimate", lat, lng] as const,
+  deliveryEstimate: (
+    slug: string,
+    lat: number | null,
+    lng: number | null,
+    subtotal?: number | null
+  ) =>
+    [
+      "store",
+      slug,
+      "delivery-estimate",
+      lat,
+      lng,
+      subtotal ?? null,
+    ] as const,
 
   cart: (slug: string) => ["store", slug, "cart"] as const,
 

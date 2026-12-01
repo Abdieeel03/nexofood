@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useTenantRealtime } from "@/modules/realtime";
 import type { PageResponse } from "@/schemas/common.schema";
 import type { DriverOrderResponse, DriverOrderStatus } from "@/schemas/driver.schema";
 import type {
@@ -24,14 +25,16 @@ import { ordersKeys } from "./keys";
 export function useOrdersQuery(
   tenantId: string | undefined,
   filters: OrdersListParams,
-  enabled = true
+  enabled = true,
+  options?: { refetchInterval?: number | false }
 ) {
+  const { isConnected } = useTenantRealtime();
   return useQuery<PageResponse<OrderResponse>, Error>({
     queryKey: ordersKeys.list(tenantId ?? "", filters),
     queryFn: ({ signal }) => fetchOrders(tenantId!, filters, signal),
     enabled: Boolean(tenantId) && enabled,
-    staleTime: 15_000,
-    refetchInterval: 30_000,
+    staleTime: isConnected ? 30_000 : 15_000,
+    refetchInterval: options?.refetchInterval ?? (isConnected ? false : 30_000),
   });
 }
 
@@ -66,12 +69,13 @@ export function useKitchenOrdersQuery(
   status?: KitchenOrderQueryStatus,
   enabled = true
 ) {
+  const { isConnected } = useTenantRealtime();
   return useQuery<KitchenOrderResponse[], Error>({
     queryKey: ordersKeys.kitchen(tenantId ?? "", status),
     queryFn: ({ signal }) => fetchKitchenOrders(tenantId!, status, signal),
     enabled: Boolean(tenantId) && enabled,
-    staleTime: 10_000,
-    refetchInterval: 15_000,
+    staleTime: isConnected ? 30_000 : 10_000,
+    refetchInterval: isConnected ? false : 15_000,
   });
 }
 
@@ -80,12 +84,13 @@ export function useDriverOrdersQuery(
   status?: DriverOrderStatus,
   enabled = true
 ) {
+  const { isConnected } = useTenantRealtime();
   return useQuery<DriverOrderResponse[], Error>({
     queryKey: ordersKeys.driverOrders(tenantId ?? "", status),
     queryFn: ({ signal }) => fetchDriverOrders(tenantId!, status, signal),
     enabled: Boolean(tenantId) && enabled,
-    staleTime: 10_000,
-    refetchInterval: 15_000,
+    staleTime: isConnected ? 30_000 : 10_000,
+    refetchInterval: isConnected ? false : 15_000,
   });
 }
 

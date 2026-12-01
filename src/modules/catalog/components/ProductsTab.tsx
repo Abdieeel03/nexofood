@@ -236,21 +236,30 @@ export const ProductsTab: React.FC<ProductsTabProps> = ({
       align: "right",
       render: (product) => {
         const unitCost = product.cost ?? 0;
-        const unitMargin = product.price - unitCost;
-        const marginPct =
-          product.price > 0 ? (unitMargin / product.price) * 100 : 0;
+        const hasBackendMargin =
+          typeof product.margin === "number" &&
+          Number.isFinite(product.margin) &&
+          typeof product.marginPercentage === "number" &&
+          Number.isFinite(product.marginPercentage);
+        const unitMargin = hasBackendMargin ? product.margin! : 0;
+        const marginPct = hasBackendMargin ? product.marginPercentage! : 0;
+        const marginToneClass = !hasBackendMargin
+          ? "text-on-surface-variant"
+          : unitMargin > 0
+            ? "text-primary"
+            : unitMargin < 0
+              ? "text-error"
+              : "text-on-surface-variant";
 
         return (
           <div className="flex flex-col items-end gap-0.5 tabular-nums">
             <span className="font-semibold text-on-surface">
               {formatCurrencyPEN(unitCost)}
             </span>
-            <span
-              className={`text-xs font-semibold ${
-                unitMargin >= 0 ? "text-primary" : "text-error"
-              }`}
-            >
-              Margen: {formatCurrencyPEN(unitMargin)} ({marginPct.toFixed(0)}%)
+            <span className={`text-xs font-semibold ${marginToneClass}`}>
+              {hasBackendMargin
+                ? `Margen: ${formatCurrencyPEN(unitMargin)} (${marginPct.toFixed(2)}%)`
+                : "Margen: —"}
             </span>
           </div>
         );

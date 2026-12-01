@@ -16,7 +16,7 @@ export async function POST() {
       getRefreshToken(),
     ]);
 
-    if (accessToken && refreshToken) {
+    if (refreshToken) {
       await apiServer.post(
         "/auth/logout",
         { refreshToken },

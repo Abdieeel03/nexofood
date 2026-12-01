@@ -2,13 +2,14 @@
 
 import { LegalConsentNotice } from "@/components/legal/LegalLinks";
 import React, { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { cleanPayload } from "@/schemas/common.schema";
 import {
   storeLoginRequestSchema,
@@ -17,6 +18,10 @@ import {
   type StoreRegisterFormValues,
 } from "@/schemas/tenant.schema";
 import { storeLoginAction, storeRegisterAction } from "@/lib/auth-actions";
+import {
+  filterPersonNameInput,
+  withInputFilter,
+} from "@/lib/input-filters";
 import { useStoreUi, type StoreAuthTab } from "@/stores/store-ui.store";
 import { storeKeys } from "../../queries/keys";
 import { useTenantBySlugQuery } from "../../queries/use-storefront-catalog-queries";
@@ -386,7 +391,10 @@ const StoreAuthDialogContent: React.FC<StoreAuthDialogContentProps> = ({
               }
               placeholder="Mariana Vega"
               className={inputClass}
-              {...registerForm.register("fullName")}
+              {...withInputFilter(
+                registerForm.register("fullName"),
+                filterPersonNameInput
+              )}
             />
             {registerForm.formState.errors.fullName && (
               <p
@@ -443,33 +451,21 @@ const StoreAuthDialogContent: React.FC<StoreAuthDialogContentProps> = ({
                 (opcional)
               </span>
             </label>
-            <input
-              id="store-register-phone"
-              type="tel"
-              autoComplete="tel"
-              enterKeyHint="next"
-              maxLength={20}
-              aria-invalid={
-                Boolean(registerForm.formState.errors.phone) || undefined
-              }
-              aria-describedby={
-                registerForm.formState.errors.phone
-                  ? "store-register-phone-error"
-                  : undefined
-              }
-              placeholder="+51999888777"
-              className={inputClass}
-              {...registerForm.register("phone")}
+            <Controller
+              control={registerForm.control}
+              name="phone"
+              render={({ field, fieldState }) => (
+                <PhoneInput
+                  id="store-register-phone"
+                  name={field.name}
+                  value={field.value ?? ""}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  placeholder="999888777"
+                  error={fieldState.error?.message}
+                />
+              )}
             />
-            {registerForm.formState.errors.phone && (
-              <p
-                id="store-register-phone-error"
-                role="alert"
-                className="mt-1 text-xs font-semibold text-error"
-              >
-                {registerForm.formState.errors.phone.message}
-              </p>
-            )}
           </div>
 
           <div>

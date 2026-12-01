@@ -218,7 +218,7 @@ export function SuperadminUsersView() {
             type="search"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Nombre, correo, teléfono o UUID..."
+            placeholder="Nombre, correo o teléfono..."
             className="w-full min-h-[42px] rounded-xl border border-outline-variant bg-surface-container-low/50 px-3.5 py-2 text-on-surface placeholder:text-on-surface-variant/70 focus:border-primary focus:bg-surface-card focus:outline-none"
           />
         </div>
@@ -239,8 +239,8 @@ export function SuperadminUsersView() {
             className="w-full min-h-[42px] rounded-xl border border-outline-variant bg-surface-container-low/50 px-3 py-2 text-on-surface focus:border-primary focus:bg-surface-card focus:outline-none cursor-pointer"
           >
             <option value="ALL">Todos los roles</option>
-            <option value="SUPERADMIN">SUPERADMIN</option>
-            <option value="USER">USER</option>
+            <option value="SUPERADMIN">Superadministrador</option>
+            <option value="USER">Usuario</option>
           </select>
         </div>
 
@@ -438,7 +438,9 @@ export function SuperadminUsersView() {
                             }
                             size="sm"
                           >
-                            {row.systemRole}
+                            {row.systemRole === "SUPERADMIN"
+                              ? "Superadministrador"
+                              : "Usuario"}
                           </Badge>
                         </td>
                         <td
@@ -528,7 +530,7 @@ export function SuperadminUsersView() {
         open={Boolean(detailUser)}
         onClose={() => setDetailUser(null)}
         title={detailUser ? detailUser.fullName : "Detalle de usuario"}
-        description="Información completa registrada en el módulo Identity."
+        description="Información completa de la cuenta del usuario."
         size="md"
         footer={
           <Button
@@ -545,7 +547,7 @@ export function SuperadminUsersView() {
             <div className="rounded-xl border border-outline-variant/70 bg-surface-container-low/50 p-3 flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <dt className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
-                  UUID de usuario
+                  ID de usuario
                 </dt>
                 <dd className="font-mono text-xs text-on-surface break-all mt-0.5 tabular-nums">
                   {detailUser.id}
@@ -593,7 +595,9 @@ export function SuperadminUsersView() {
                     }
                     size="sm"
                   >
-                    {detailUser.systemRole}
+                    {detailUser.systemRole === "SUPERADMIN"
+                      ? "Superadministrador"
+                      : "Usuario"}
                   </Badge>
                 </dd>
               </div>
@@ -677,8 +681,8 @@ export function SuperadminUsersView() {
         {targetUser?.isActive ? (
           <Alert variant="warning">
             Al desactivar a <strong>{targetUser.fullName}</strong> (
-            {targetUser.email}), se revocarán de inmediato todos sus refresh
-            tokens activos.
+            {targetUser.email}), se cerrarán de inmediato todas sus sesiones
+            activas.
           </Alert>
         ) : (
           <p className="text-sm text-on-surface">

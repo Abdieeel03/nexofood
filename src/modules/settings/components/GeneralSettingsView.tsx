@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
+import type { z } from "zod";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -12,17 +13,24 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
 import { ImageUploadField } from "@/components/ui/ImageUploadField";
 import { MapPicker } from "@/components/ui/MapPicker";
+import { PhoneInput } from "@/components/ui/PhoneInput";
+import { ShareStoreDialog } from "@/components/ui/ShareStoreDialog";
+import { TenantFiscalSection } from "@/modules/billing/components/TenantFiscalSection";
+import { useAddressGeocode } from "@/hooks/use-address-geocode";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
+import {
+  filterDecimalInput,
+  handleNumericKeyDown,
+  withInputFilter,
+} from "@/lib/input-filters";
 import {
   formatLocalTime,
   formatScheduleRange,
   toApiLocalTime,
 } from "@/lib/format";
-import {
-  canManageSettings,
-  canViewPaymentsAudit,
-  getDefaultRoleHomePath,
-} from "@/lib/permissions";
+import { getDefaultRoleHomePath, canManageSettings, canViewPaymentsAudit } from "@/lib/permissions";
+import { scrollToFeedbackTop } from "@/lib/scroll-to-top";
+import { buildStoreDisplayUrl, buildStoreHref } from "@/lib/store-url";
 import { EmptyState } from "@/modules/app/components/EmptyState";
 import { useSessionTenant } from "@/modules/app/components/SessionTenantProvider";
 import { cleanPayload } from "@/schemas/common.schema";
@@ -59,27 +67,41 @@ export function GeneralSettingsView() {
     message: string;
   } | null>(null);
   const [confirmPauseOpen, setConfirmPauseOpen] = useState(false);
+  const [shareDialogOpen, setShareDialogOpen] = useState(false);
 
   const canEdit = canManageSettings(activeRole, systemRole);
   const canViewPayments = canViewPaymentsAudit(activeRole, systemRole);
 
-  const form = useForm<TenantUpdateRequest>({
+  const form = useForm<
+    z.input<typeof tenantUpdateRequestSchema>,
+    unknown,
+    TenantUpdateRequest
+  >({
     resolver: zodResolver(tenantUpdateRequestSchema),
     mode: "onBlur",
     reValidateMode: "onChange",
     defaultValues: {
-      name: "",
-      phone: "",
-      address: "",
-      logoUrl: "",
-      bannerUrl: "",
-      deliveryRadiusKm: 5,
-      defaultDeliveryFee: 0,
-      latitude: null,
-      longitude: null,
-      openingTime: "",
-      closingTime: "",
-      isOpen: true,
+      name: activeTenant?.name ?? "",
+      phone: activeTenant?.phone ?? "",
+      address: activeTenant?.address ?? "",
+      logoUrl: activeTenant?.logoUrl ?? "",
+      bannerUrl: activeTenant?.bannerUrl ?? "",
+      deliveryRadiusKm: activeTenant?.deliveryRadiusKm ?? 5,
+      defaultDeliveryFee: activeTenant?.defaultDeliveryFee ?? 0,
+      freeDeliveryMinSubtotal: activeTenant?.freeDeliveryMinSubtotal ?? null,
+      maxDeliveryFee: activeTenant?.maxDeliveryFee ?? null,
+      latitude: activeTenant?.latitude ?? null,
+      longitude: activeTenant?.longitude ?? null,
+      openingTime: formatLocalTime(activeTenant?.openingTime),
+      closingTime: formatLocalTime(activeTenant?.closingTime),
+      isOpen: activeTenant?.isOpen ?? true,
+      deliveryEnabled: activeTenant?.deliveryEnabled ?? true,
+      takeawayEnabled: activeTenant?.takeawayEnabled ?? true,
+      dineInEnabled: activeTenant?.dineInEnabled ?? true,
+      ruc: activeTenant?.ruc ?? "",
+      businessName: activeTenant?.businessName ?? "",
+      fiscalAddress: activeTenant?.fiscalAddress ?? "",
+      allowInvoice: activeTenant?.allowInvoice ?? true,
     },
   });
 
@@ -93,11 +115,20 @@ export function GeneralSettingsView() {
       bannerUrl: activeTenant.bannerUrl ?? "",
       deliveryRadiusKm: activeTenant.deliveryRadiusKm,
       defaultDeliveryFee: activeTenant.defaultDeliveryFee,
+      freeDeliveryMinSubtotal: activeTenant.freeDeliveryMinSubtotal ?? null,
+      maxDeliveryFee: activeTenant.maxDeliveryFee ?? null,
       latitude: activeTenant.latitude ?? null,
       longitude: activeTenant.longitude ?? null,
       openingTime: formatLocalTime(activeTenant.openingTime),
       closingTime: formatLocalTime(activeTenant.closingTime),
       isOpen: activeTenant.isOpen ?? true,
+      deliveryEnabled: activeTenant.deliveryEnabled ?? true,
+      takeawayEnabled: activeTenant.takeawayEnabled ?? true,
+      dineInEnabled: activeTenant.dineInEnabled ?? true,
+      ruc: activeTenant.ruc ?? "",
+      businessName: activeTenant.businessName ?? "",
+      fiscalAddress: activeTenant.fiscalAddress ?? "",
+      allowInvoice: activeTenant.allowInvoice ?? true,
     });
   }, [activeTenant, form]);
 
@@ -113,20 +144,34 @@ export function GeneralSettingsView() {
         typeof values.longitude === "number" &&
         Number.isFinite(values.longitude);
 
-      const payload = cleanPayload({
-        name: values.name.trim(),
-        phone: values.phone?.trim() || undefined,
-        address: values.address?.trim() || undefined,
-        logoUrl: values.logoUrl?.trim() || undefined,
-        bannerUrl: values.bannerUrl?.trim() || undefined,
-        deliveryRadiusKm: values.deliveryRadiusKm,
-        defaultDeliveryFee: values.defaultDeliveryFee,
-        latitude: hasBothCoords ? values.latitude : undefined,
-        longitude: hasBothCoords ? values.longitude : undefined,
-        openingTime: toApiLocalTime(values.openingTime),
-        closingTime: toApiLocalTime(values.closingTime),
-        isOpen: values.isOpen,
-      });
+      const trimmedRuc = values.ruc?.trim() ?? "";
+      const payload = {
+        ...cleanPayload({
+          name: values.name.trim(),
+          phone: values.phone?.trim() || undefined,
+          address: values.address?.trim() || undefined,
+          logoUrl: values.logoUrl?.trim() || undefined,
+          bannerUrl: values.bannerUrl?.trim() || undefined,
+          deliveryRadiusKm: values.deliveryRadiusKm,
+          defaultDeliveryFee: values.defaultDeliveryFee,
+          freeDeliveryMinSubtotal: values.freeDeliveryMinSubtotal ?? undefined,
+          clearFreeDeliveryMinSubtotal: values.freeDeliveryMinSubtotal == null,
+          maxDeliveryFee: values.maxDeliveryFee ?? undefined,
+          clearMaxDeliveryFee: values.maxDeliveryFee == null,
+          latitude: hasBothCoords ? values.latitude : undefined,
+          longitude: hasBothCoords ? values.longitude : undefined,
+          openingTime: toApiLocalTime(values.openingTime),
+          closingTime: toApiLocalTime(values.closingTime),
+          isOpen: values.isOpen,
+          deliveryEnabled: values.deliveryEnabled ?? true,
+          takeawayEnabled: values.takeawayEnabled ?? true,
+          dineInEnabled: values.dineInEnabled ?? true,
+          businessName: trimmedRuc ? values.businessName?.trim() || undefined : undefined,
+          fiscalAddress: trimmedRuc ? values.fiscalAddress?.trim() || undefined : undefined,
+          allowInvoice: values.allowInvoice ?? true,
+        }),
+        ruc: trimmedRuc,
+      };
 
       return apiClient.put<TenantResponse>(
         `/tenants/${encodeURIComponent(activeTenant.id)}`,
@@ -142,6 +187,7 @@ export function GeneralSettingsView() {
         type: "success",
         message: "La configuración del restaurante se guardó correctamente.",
       });
+      scrollToFeedbackTop();
     },
     onError: (err) => {
       setFeedback({
@@ -151,6 +197,7 @@ export function GeneralSettingsView() {
           "No pudimos actualizar la configuración del restaurante."
         ),
       });
+      scrollToFeedbackTop();
     },
   });
 
@@ -172,9 +219,10 @@ export function GeneralSettingsView() {
       setFeedback({
         type: "success",
         message: nextIsActive
-          ? "Restaurante activado. Ya puede recibir pedidos en el storefront."
-          : "Restaurante pausado. El storefront ya no aceptará nuevos pedidos.",
+          ? "Restaurante activado. Ya puede recibir pedidos en la tienda en línea."
+          : "Restaurante pausado. La tienda en línea ya no aceptará nuevos pedidos.",
       });
+      scrollToFeedbackTop();
     },
     onError: (err) => {
       setConfirmPauseOpen(false);
@@ -185,6 +233,7 @@ export function GeneralSettingsView() {
           "No pudimos actualizar el estado operativo del restaurante."
         ),
       });
+      scrollToFeedbackTop();
     },
   });
 
@@ -194,6 +243,29 @@ export function GeneralSettingsView() {
     control: form.control,
     name: "deliveryRadiusKm",
   });
+  const watchedDeliveryEnabled = useWatch({
+    control: form.control,
+    name: "deliveryEnabled",
+  });
+  const watchedTakeawayEnabled = useWatch({
+    control: form.control,
+    name: "takeawayEnabled",
+  });
+  const watchedDineInEnabled = useWatch({
+    control: form.control,
+    name: "dineInEnabled",
+  });
+  const watchedRuc = useWatch({ control: form.control, name: "ruc" }) ?? "";
+  const watchedBusinessName =
+    useWatch({ control: form.control, name: "businessName" }) ?? "";
+  const watchedFiscalAddress =
+    useWatch({ control: form.control, name: "fiscalAddress" }) ?? "";
+  const watchedAllowInvoice =
+    useWatch({ control: form.control, name: "allowInvoice" }) ?? true;
+  const hasAnyModalityEnabled =
+    Boolean(watchedDeliveryEnabled) ||
+    Boolean(watchedTakeawayEnabled) ||
+    Boolean(watchedDineInEnabled);
 
   const updateCoords = (latitude: number | null, longitude: number | null) => {
     form.setValue("latitude", latitude, {
@@ -206,6 +278,24 @@ export function GeneralSettingsView() {
     });
     void form.trigger(["latitude", "longitude"]);
   };
+
+  const watchedAddress = useWatch({ control: form.control, name: "address" });
+  const addressGeocode = useAddressGeocode({
+    address: watchedAddress,
+    hasInitialCoords:
+      typeof activeTenant?.latitude === "number" &&
+      typeof activeTenant?.longitude === "number",
+    initialAddress: activeTenant?.address ?? "",
+    resetKey: activeTenant?.id ?? null,
+    enabled: canEdit && Boolean(activeTenant),
+    onResolved: ({ latitude, longitude }) => updateCoords(latitude, longitude),
+    onAddressTextResolved: (displayName) => {
+      form.setValue("address", displayName, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+    },
+  });
 
   if (!activeTenant) {
     return (
@@ -255,13 +345,25 @@ export function GeneralSettingsView() {
               estado operativo de <strong>{activeTenant.name}</strong>.
             </p>
           </div>
-          <Link
-            href={`/store/${activeTenant.slug}`}
-            className="inline-flex items-center gap-2 rounded-xl border border-outline-variant bg-surface-card px-4 py-2 text-xs font-bold text-on-surface hover:bg-surface-container-low transition-colors"
-          >
-            <Icon name="storefront" size={16} />
-            <span>Ver storefront</span>
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShareDialogOpen(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-outline-variant bg-surface-card px-4 py-2 text-xs font-bold text-on-surface hover:border-primary hover:text-primary hover:bg-mint-subtle/40 transition-colors cursor-pointer"
+            >
+              <Icon name="share" size={16} className="text-primary" />
+              <span>Compartir local</span>
+            </button>
+            <a
+              href={buildStoreHref(activeTenant.slug)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 rounded-xl border border-outline-variant bg-surface-card px-4 py-2 text-xs font-bold text-on-surface hover:bg-surface-container-low transition-colors"
+            >
+              <Icon name="storefront" size={16} />
+              <span>Ver tienda en línea</span>
+            </a>
+          </div>
         </div>
 
         <SettingsTabs />
@@ -275,7 +377,11 @@ export function GeneralSettingsView() {
       )}
 
       {feedback && (
-        <Alert variant={feedback.type} onDismiss={() => setFeedback(null)}>
+        <Alert
+          variant={feedback.type}
+          autoScroll
+          onDismiss={() => setFeedback(null)}
+        >
           {feedback.message}
         </Alert>
       )}
@@ -285,7 +391,7 @@ export function GeneralSettingsView() {
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="text-base font-bold text-on-surface">
-              Estado operativo del storefront
+              Estado operativo de la tienda en línea
             </h2>
             <Badge
               variant={
@@ -316,8 +422,8 @@ export function GeneralSettingsView() {
             {activeTenant.isActive
               ? activeTenant.isOpen
                 ? "Tu restaurante está visible, abierto y habilitado para recibir pedidos."
-                : "El storefront está activo pero actualmente cerrado por horario o cierre manual."
-              : "Las compras en tu storefront están temporalmente pausadas."}
+                : "La tienda en línea está activa pero actualmente cerrada por horario o cierre manual."
+              : "Las compras en tu tienda en línea están temporalmente pausadas."}
           </p>
         </div>
 
@@ -346,14 +452,134 @@ export function GeneralSettingsView() {
       {/* Formulario General */}
       <section className="rounded-2xl border border-outline-variant/60 bg-surface-card p-6 shadow-level-1">
         <form
-          onSubmit={form.handleSubmit((data) => {
-            if (!canEdit) return;
-            setFeedback(null);
-            updateMutation.mutate(data);
-          })}
+          onSubmit={form.handleSubmit(
+            (data) => {
+              if (!canEdit) return;
+              setFeedback(null);
+              if (
+                !data.deliveryEnabled &&
+                !data.takeawayEnabled &&
+                !data.dineInEnabled
+              ) {
+                setFeedback({
+                  type: "danger",
+                  message:
+                    "Debes habilitar al menos una modalidad de atención (Delivery, Para llevar o Consumo en salón).",
+                });
+                scrollToFeedbackTop();
+                return;
+              }
+              updateMutation.mutate(data);
+            },
+            () => {
+              setFeedback({
+                type: "danger",
+                message:
+                  "Revisa los campos marcados en rojo antes de guardar la configuración.",
+              });
+              scrollToFeedbackTop();
+            }
+          )}
           noValidate
           className="space-y-5"
         >
+          <fieldset className="space-y-2.5">
+            <legend className="text-sm font-bold text-on-surface">
+              Modalidades de atención disponibles{" "}
+              <span aria-hidden="true">*</span>
+            </legend>
+            <p className="text-xs text-on-surface-variant">
+              Elige cómo pueden realizar pedidos tus clientes en la tienda en
+              línea. Debe haber al menos una modalidad activa.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label
+                className={`flex items-start gap-3 rounded-xl border p-3.5 transition-colors ${
+                  canEdit ? "cursor-pointer" : "cursor-not-allowed opacity-80"
+                } ${
+                  watchedDeliveryEnabled
+                    ? "border-primary bg-mint-subtle/40"
+                    : "border-outline-variant bg-surface-container-low/50"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  disabled={!canEdit}
+                  {...form.register("deliveryEnabled")}
+                  className="mt-0.5 h-5 w-5 accent-primary cursor-pointer shrink-0 disabled:cursor-not-allowed"
+                />
+                <div className="min-w-0">
+                  <span className="flex items-center gap-1.5 text-sm font-bold text-on-surface">
+                    <Icon name="two_wheeler" size={16} className="text-primary" />
+                    <span>Delivery a domicilio</span>
+                  </span>
+                  <span className="text-xs text-on-surface-variant block mt-0.5">
+                    Envíos dentro de tu radio de cobertura.
+                  </span>
+                </div>
+              </label>
+
+              <label
+                className={`flex items-start gap-3 rounded-xl border p-3.5 transition-colors ${
+                  canEdit ? "cursor-pointer" : "cursor-not-allowed opacity-80"
+                } ${
+                  watchedTakeawayEnabled
+                    ? "border-primary bg-mint-subtle/40"
+                    : "border-outline-variant bg-surface-container-low/50"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  disabled={!canEdit}
+                  {...form.register("takeawayEnabled")}
+                  className="mt-0.5 h-5 w-5 accent-primary cursor-pointer shrink-0 disabled:cursor-not-allowed"
+                />
+                <div className="min-w-0">
+                  <span className="flex items-center gap-1.5 text-sm font-bold text-on-surface">
+                    <Icon name="shopping_bag" size={16} className="text-primary" />
+                    <span>Para llevar / Recojo en tienda</span>
+                  </span>
+                  <span className="text-xs text-on-surface-variant block mt-0.5">
+                    El cliente recoge su pedido en tu local.
+                  </span>
+                </div>
+              </label>
+
+              <label
+                className={`flex items-start gap-3 rounded-xl border p-3.5 transition-colors ${
+                  canEdit ? "cursor-pointer" : "cursor-not-allowed opacity-80"
+                } ${
+                  watchedDineInEnabled
+                    ? "border-primary bg-mint-subtle/40"
+                    : "border-outline-variant bg-surface-container-low/50"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  disabled={!canEdit}
+                  {...form.register("dineInEnabled")}
+                  className="mt-0.5 h-5 w-5 accent-primary cursor-pointer shrink-0 disabled:cursor-not-allowed"
+                />
+                <div className="min-w-0">
+                  <span className="flex items-center gap-1.5 text-sm font-bold text-on-surface">
+                    <Icon name="restaurant" size={16} className="text-primary" />
+                    <span>Consumo en salón</span>
+                  </span>
+                  <span className="text-xs text-on-surface-variant block mt-0.5">
+                    Pedidos para disfrutar en tus mesas.
+                  </span>
+                </div>
+              </label>
+            </div>
+            {!hasAnyModalityEnabled && (
+              <p className="flex items-center gap-1 text-xs font-semibold text-error">
+                <Icon name="error" size={14} />
+                <span>
+                  Selecciona al menos una modalidad de atención para guardar.
+                </span>
+              </p>
+            )}
+          </fieldset>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label
@@ -391,73 +617,70 @@ export function GeneralSettingsView() {
                 htmlFor={`${baseId}-slug`}
                 className="block text-sm font-semibold text-on-surface mb-1.5"
               >
-                Slug público (inmutable)
+                Dirección web pública (inmutable)
               </label>
               <input
                 id={`${baseId}-slug`}
                 type="text"
                 readOnly
-                value={`/store/${activeTenant.slug}`}
+                value={buildStoreDisplayUrl(activeTenant.slug)}
                 className="w-full min-h-[44px] rounded-xl border border-outline-variant/70 bg-surface-container text-on-surface-variant px-3.5 py-2.5 cursor-not-allowed"
               />
             </div>
 
-            <div>
-              <label
-                htmlFor={`${baseId}-phone`}
-                className="block text-sm font-semibold text-on-surface mb-1.5"
-              >
-                Teléfono de contacto
-              </label>
-              <input
-                id={`${baseId}-phone`}
-                type="tel"
-                autoComplete="tel"
-                maxLength={20}
-                disabled={!canEdit}
-                {...form.register("phone")}
-                className={inputClass}
+            <div className="md:col-span-2 md:max-w-[calc(50%-0.5rem)]">
+              <Controller
+                control={form.control}
+                name="phone"
+                render={({ field, fieldState }) => (
+                  <PhoneInput
+                    id={`${baseId}-phone`}
+                    label="Teléfono de contacto"
+                    value={field.value ?? ""}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    error={fieldState.error?.message}
+                    disabled={!canEdit}
+                  />
+                )}
               />
             </div>
 
-            <div>
-              <label
-                htmlFor={`${baseId}-address`}
-                className="block text-sm font-semibold text-on-surface mb-1.5"
-              >
-                Dirección física del local
-              </label>
-              <input
-                id={`${baseId}-address`}
-                type="text"
-                autoComplete="street-address"
-                maxLength={255}
-                disabled={!canEdit}
-                {...form.register("address")}
-                className={inputClass}
-              />
-            </div>
-
-            <div>
+            <div className={watchedDeliveryEnabled ? "" : "opacity-60 transition-opacity"}>
               <label
                 htmlFor={`${baseId}-radius`}
                 className="block text-sm font-semibold text-on-surface mb-1.5"
               >
-                Radio de cobertura (km)
+                Radio de cobertura (km){" "}
+                {!watchedDeliveryEnabled && (
+                  <span className="font-normal text-on-surface-variant">
+                    (opcional)
+                  </span>
+                )}
               </label>
               <input
                 id={`${baseId}-radius`}
-                type="number"
-                step="0.5"
-                min={0}
-                max={100}
+                type="text"
+                inputMode="decimal"
+                placeholder="5.0"
                 disabled={!canEdit}
                 aria-invalid={Boolean(form.formState.errors.deliveryRadiusKm)}
-                {...form.register("deliveryRadiusKm", {
-                  setValueAs: optionalNumberTransform,
-                })}
+                onKeyDown={(e) =>
+                  handleNumericKeyDown(e, { allowDecimal: true })
+                }
+                {...withInputFilter(
+                  form.register("deliveryRadiusKm", {
+                    setValueAs: optionalNumberTransform,
+                  }),
+                  filterDecimalInput
+                )}
                 className={`${inputClass} tabular-nums`}
               />
+              {!watchedDeliveryEnabled && (
+                <p className="mt-1 text-xs text-on-surface-variant">
+                  Delivery a domicilio está desactivado; este valor es opcional.
+                </p>
+              )}
               {form.formState.errors.deliveryRadiusKm && (
                 <p className="mt-1 text-xs font-semibold text-error">
                   {form.formState.errors.deliveryRadiusKm.message}
@@ -465,29 +688,123 @@ export function GeneralSettingsView() {
               )}
             </div>
 
-            <div>
+            <div className={watchedDeliveryEnabled ? "" : "opacity-60 transition-opacity"}>
               <label
                 htmlFor={`${baseId}-fee`}
                 className="block text-sm font-semibold text-on-surface mb-1.5"
               >
-                Tarifa estándar de delivery (S/)
+                Tarifa base de envío (S/){" "}
+                {!watchedDeliveryEnabled && (
+                  <span className="font-normal text-on-surface-variant">
+                    (opcional)
+                  </span>
+                )}
               </label>
               <input
                 id={`${baseId}-fee`}
-                type="number"
-                step="0.5"
-                min={0}
-                max={1000}
+                type="text"
+                inputMode="decimal"
+                placeholder="5.00"
                 disabled={!canEdit}
                 aria-invalid={Boolean(form.formState.errors.defaultDeliveryFee)}
-                {...form.register("defaultDeliveryFee", {
-                  setValueAs: optionalNumberTransform,
-                })}
+                onKeyDown={(e) =>
+                  handleNumericKeyDown(e, { allowDecimal: true })
+                }
+                {...withInputFilter(
+                  form.register("defaultDeliveryFee", {
+                    setValueAs: optionalNumberTransform,
+                  }),
+                  filterDecimalInput
+                )}
                 className={`${inputClass} tabular-nums`}
               />
+              <p className="mt-1 text-xs text-on-surface-variant">
+                Tarifa base de envío (S/) — el recargo por kilómetro se calcula
+                automáticamente según la distancia.
+              </p>
               {form.formState.errors.defaultDeliveryFee && (
                 <p className="mt-1 text-xs font-semibold text-error">
                   {form.formState.errors.defaultDeliveryFee.message}
+                </p>
+              )}
+            </div>
+
+            <div className={watchedDeliveryEnabled ? "" : "opacity-60 transition-opacity"}>
+              <label
+                htmlFor={`${baseId}-free-delivery-min`}
+                className="block text-sm font-semibold text-on-surface mb-1.5"
+              >
+                Monto mínimo para delivery gratis (S/){" "}
+                <span className="font-normal text-on-surface-variant">
+                  (opcional)
+                </span>
+              </label>
+              <input
+                id={`${baseId}-free-delivery-min`}
+                type="text"
+                inputMode="decimal"
+                placeholder="Ej. 60.00"
+                disabled={!canEdit}
+                aria-invalid={Boolean(
+                  form.formState.errors.freeDeliveryMinSubtotal
+                )}
+                onKeyDown={(e) =>
+                  handleNumericKeyDown(e, { allowDecimal: true })
+                }
+                {...withInputFilter(
+                  form.register("freeDeliveryMinSubtotal", {
+                    setValueAs: optionalNumberTransform,
+                  }),
+                  filterDecimalInput
+                )}
+                className={`${inputClass} tabular-nums`}
+              />
+              <p className="mt-1 text-xs text-on-surface-variant">
+                Si la compra alcanza este monto, el envío será gratis (S/ 0.00).
+                Déjalo vacío para no ofrecer envío gratis automático.
+              </p>
+              {form.formState.errors.freeDeliveryMinSubtotal && (
+                <p className="mt-1 text-xs font-semibold text-error">
+                  {form.formState.errors.freeDeliveryMinSubtotal.message}
+                </p>
+              )}
+            </div>
+
+            <div className={watchedDeliveryEnabled ? "" : "opacity-60 transition-opacity"}>
+              <label
+                htmlFor={`${baseId}-max-delivery-fee`}
+                className="block text-sm font-semibold text-on-surface mb-1.5"
+              >
+                Tarifa máxima de envío (S/){" "}
+                <span className="font-normal text-on-surface-variant">
+                  (opcional)
+                </span>
+              </label>
+              <input
+                id={`${baseId}-max-delivery-fee`}
+                type="text"
+                inputMode="decimal"
+                placeholder="Ej. 12.00"
+                disabled={!canEdit}
+                aria-invalid={Boolean(form.formState.errors.maxDeliveryFee)}
+                onKeyDown={(e) =>
+                  handleNumericKeyDown(e, { allowDecimal: true })
+                }
+                {...withInputFilter(
+                  form.register("maxDeliveryFee", {
+                    setValueAs: optionalNumberTransform,
+                  }),
+                  filterDecimalInput
+                )}
+                className={`${inputClass} tabular-nums`}
+              />
+              <p className="mt-1 text-xs text-on-surface-variant">
+                Tope máximo a cobrar sin importar la distancia. Déjalo vacío si
+                no deseas aplicar un límite.
+              </p>
+              {form.formState.errors.maxDeliveryFee && (
+                <p className="mt-1 text-xs font-semibold text-error">
+                  {form.formState.errors.maxDeliveryFee.message}
                 </p>
               )}
             </div>
@@ -541,7 +858,7 @@ export function GeneralSettingsView() {
                 htmlFor={`${baseId}-openingTime`}
                 className="block text-sm font-semibold text-on-surface mb-1.5"
               >
-                Hora de apertura (LocalTime)
+                Hora de apertura
               </label>
               <input
                 id={`${baseId}-openingTime`}
@@ -564,7 +881,7 @@ export function GeneralSettingsView() {
                 htmlFor={`${baseId}-closingTime`}
                 className="block text-sm font-semibold text-on-surface mb-1.5"
               >
-                Hora de cierre (LocalTime)
+                Hora de cierre
               </label>
               <input
                 id={`${baseId}-closingTime`}
@@ -576,8 +893,8 @@ export function GeneralSettingsView() {
                 className={`${inputClass} tabular-nums`}
               />
               <p className="mt-1 text-xs text-on-surface-variant">
-                StoreScheduleScheduler abre y cierra automáticamente según este
-                rango y envía avisos 15 min antes.
+                El restaurante abrirá y cerrará automáticamente según este
+                horario, enviando un aviso 15 minutos antes del cierre.
               </p>
               {form.formState.errors.closingTime && (
                 <p className="mt-1 text-xs font-semibold text-error">
@@ -596,43 +913,67 @@ export function GeneralSettingsView() {
                 />
                 <div className="min-w-0">
                   <span className="text-sm font-bold text-on-surface block">
-                    Restaurante abierto para recibir pedidos (isOpen)
+                    Restaurante abierto para recibir pedidos
                   </span>
                   <span className="text-xs text-on-surface-variant">
                     Desmárcalo para cerrar temporalmente la recepción de pedidos
-                    en el storefront. Nota: si tienes horario configurado y la
-                    hora actual está fuera de rango, el servidor forzará{" "}
-                    <code>isOpen = false</code>.
+                    en tu tienda. Si tienes un horario configurado y la hora
+                    actual está fuera de ese rango, el restaurante permanecerá
+                    cerrado automáticamente.
                   </span>
                 </div>
               </label>
             </div>
           </div>
 
-          <div className="pt-2 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm font-bold text-on-surface">
-                Ubicación del restaurante y radio de cobertura
-              </p>
-              {canEdit && (watchedLat !== null || watchedLng !== null) && (
-                <button
-                  type="button"
-                  onClick={() => updateCoords(null, null)}
-                  className="text-xs font-semibold text-on-surface-variant hover:text-error cursor-pointer"
-                >
-                  Omitir coordenadas en este guardado
-                </button>
-              )}
-            </div>
-
+          <div className="pt-2 space-y-2">
             <MapPicker
               latitude={watchedLat}
               longitude={watchedLng}
               radiusKm={watchedRadius ?? activeTenant.deliveryRadiusKm}
               disabled={!canEdit}
-              onChange={({ latitude, longitude }) =>
-                updateCoords(latitude, longitude)
+              addressInputId={`${baseId}-address`}
+              addressValue={watchedAddress ?? ""}
+              onAddressChange={(val) =>
+                form.setValue("address", val, {
+                  shouldValidate: true,
+                  shouldDirty: true,
+                })
               }
+              onAddressSearch={() => void addressGeocode.syncFromAddressNow()}
+              addressSuggestions={addressGeocode.suggestions}
+              onSelectSuggestion={addressGeocode.selectSuggestion}
+              onClearSuggestions={addressGeocode.clearSuggestions}
+              addressPlaceholder="Dirección física del local (ej. Av. Larco 456, Miraflores)"
+              isSearchingAddress={addressGeocode.isGeocoding}
+              isReverseGeocoding={addressGeocode.isReverseGeocoding}
+              geocodeError={addressGeocode.geocodeError}
+              addressError={form.formState.errors.address?.message}
+              label="Dirección, ubicación del restaurante y radio de cobertura"
+              headerAction={
+                canEdit && (watchedLat !== null || watchedLng !== null) ? (
+                  <button
+                    type="button"
+                    onClick={() => updateCoords(null, null)}
+                    className="text-xs font-semibold text-on-surface-variant hover:text-error cursor-pointer"
+                  >
+                    Omitir ubicación en este guardado
+                  </button>
+                ) : null
+              }
+              onChange={({ latitude, longitude }, meta) => {
+                updateCoords(latitude, longitude);
+                addressGeocode.markManuallyAdjusted();
+                void addressGeocode.resolveAddressFromCoords(
+                  latitude,
+                  longitude,
+                  {
+                    force:
+                      meta?.source === "click" ||
+                      meta?.source === "geolocation",
+                  }
+                );
+              }}
             />
             {form.formState.errors.latitude && (
               <p className="text-xs font-semibold text-error">
@@ -640,6 +981,28 @@ export function GeneralSettingsView() {
               </p>
             )}
           </div>
+
+          {canEdit && (
+            <TenantFiscalSection
+              idPrefix={baseId}
+              ruc={watchedRuc}
+              businessName={watchedBusinessName}
+              fiscalAddress={watchedFiscalAddress}
+              allowInvoice={watchedAllowInvoice}
+              onRucChange={(val) =>
+                form.setValue("ruc", val, { shouldDirty: true })
+              }
+              onBusinessNameChange={(val) =>
+                form.setValue("businessName", val, { shouldDirty: true })
+              }
+              onFiscalAddressChange={(val) =>
+                form.setValue("fiscalAddress", val, { shouldDirty: true })
+              }
+              onAllowInvoiceChange={(val) =>
+                form.setValue("allowInvoice", val, { shouldDirty: true })
+              }
+            />
+          )}
 
           {canEdit && (
             <div className="flex justify-end pt-3 border-t border-outline-variant/50">
@@ -663,7 +1026,7 @@ export function GeneralSettingsView() {
           if (!statusMutation.isPending) setConfirmPauseOpen(false);
         }}
         title="Pausar restaurante"
-        description="Confirma si deseas desactivar temporalmente los pedidos en el storefront."
+        description="Confirma si deseas desactivar temporalmente los pedidos en la tienda en línea."
         size="sm"
         footer={
           <>
@@ -689,10 +1052,17 @@ export function GeneralSettingsView() {
         <p className="text-sm text-on-surface leading-relaxed">
           Mientras el restaurante esté pausado, los comensales verán el aviso de
           cierre temporal en{" "}
-          <strong>/store/{activeTenant.slug}</strong> y no podrán realizar
-          nuevos pagos.
+          <strong>{buildStoreDisplayUrl(activeTenant.slug)}</strong> y no podrán
+          realizar nuevos pagos.
         </p>
       </Dialog>
+
+      <ShareStoreDialog
+        open={shareDialogOpen}
+        onClose={() => setShareDialogOpen(false)}
+        storeName={activeTenant.name}
+        storeSlug={activeTenant.slug}
+      />
     </div>
   );
 }

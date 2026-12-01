@@ -8,6 +8,7 @@ import React, {
   useState,
   useTransition,
 } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
@@ -40,7 +41,7 @@ function focusWithoutRing(element: HTMLElement | null) {
 const NAV_ITEMS: SuperadminNavItem[] = [
   { label: "Resumen", href: "/superadmin", icon: "space_dashboard", exact: true },
   { label: "Usuarios", href: "/superadmin/users", icon: "manage_accounts" },
-  { label: "Planes SaaS", href: "/superadmin/plans", icon: "workspace_premium" },
+  { label: "Planes", href: "/superadmin/plans", icon: "workspace_premium" },
   { label: "Restaurantes", href: "/superadmin/tenants", icon: "storefront" },
   { label: "Sistema", href: "/superadmin/system", icon: "monitoring" },
 ];
@@ -55,27 +56,27 @@ const ROUTE_TITLES: Array<{
     match: "/superadmin",
     exact: true,
     title: "Resumen de plataforma",
-    section: "Consola Global",
+    section: "Consola general",
   },
   {
     match: "/superadmin/users",
-    title: "Usuarios globales",
-    section: "Identidad y Accesos",
+    title: "Usuarios de la plataforma",
+    section: "Cuentas y accesos",
   },
   {
     match: "/superadmin/plans",
-    title: "Planes SaaS",
-    section: "Monetización",
+    title: "Planes de suscripción",
+    section: "Suscripciones",
   },
   {
     match: "/superadmin/tenants",
-    title: "Restaurantes y Tenants",
-    section: "Supervisión Multi-Tenant",
+    title: "Restaurantes",
+    section: "Supervisión general",
   },
   {
     match: "/superadmin/system",
     title: "Salud del sistema",
-    section: "Spring Boot Actuator",
+    section: "Estado del servicio",
   },
 ];
 
@@ -409,15 +410,19 @@ function SidebarContent({
             onClick={onCloseMobile}
             className="flex items-center gap-3 min-w-0"
           >
-            <div className="w-10 h-10 rounded-xl bg-primary text-on-primary flex items-center justify-center shadow-level-1 shrink-0">
-              <Icon name="shield_person" size={22} />
-            </div>
+            <Image
+              src="/images/nexofood-logo.png"
+              alt="Logo de NexoFood"
+              width={40}
+              height={40}
+              className="w-10 h-10 rounded-xl object-contain shadow-level-1 shrink-0"
+            />
             <div className="min-w-0">
               <span className="text-base font-extrabold tracking-tight text-inverse-on-surface block leading-tight truncate">
                 NexoFood
               </span>
               <span className="text-xs font-semibold text-inverse-primary block truncate">
-                Consola Superadmin
+                Consola de administración
               </span>
             </div>
           </Link>
@@ -516,7 +521,7 @@ function SidebarContent({
                 className="h-1.5 w-1.5 rounded-full bg-inverse-primary"
                 aria-hidden="true"
               />
-              <span>SUPERADMIN</span>
+              <span>Superadministrador</span>
             </span>
           </div>
         </button>
@@ -664,14 +669,14 @@ export function SuperadminShell({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-2.5">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-primary-fixed-dim bg-mint-subtle px-2.5 py-1 text-xs font-bold text-on-primary-fixed">
               <Icon name="verified_user" size={14} className="text-primary" />
-              <span>SUPERADMIN</span>
+              <span>Superadministrador</span>
             </span>
             <Link
               href="/dashboard"
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-outline-variant/80 bg-surface-card text-xs sm:text-sm font-bold text-on-surface hover:border-primary hover:text-primary hover:bg-mint-subtle/40 transition-colors shrink-0"
             >
               <Icon name="store" size={18} className="text-primary shrink-0" />
-              <span>Ir al Backoffice</span>
+              <span>Ir al panel principal</span>
             </Link>
             <NotificationBell centerHref="/notifications" />
           </div>

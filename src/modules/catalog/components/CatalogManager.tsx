@@ -1,13 +1,15 @@
 "use client";
 
-import React, { useId, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { Alert, Button, Icon } from "@/components/ui";
+import { TENANT_STAFF_ROLE_META } from "@/lib/order-state-machine";
 import {
   canManageCatalog,
   canViewCatalog,
   getDefaultRoleHomePath,
 } from "@/lib/permissions";
 import { useSessionTenant } from "@/modules/app/components/SessionTenantProvider";
+import { useOptionalTutorial } from "@/modules/tutorials";
 import { CategoriesTab } from "./CategoriesTab";
 import { ProductsTab } from "./ProductsTab";
 import { TaxesTab } from "./TaxesTab";
@@ -23,13 +25,34 @@ const TABS: Array<{ id: CatalogTabId; label: string; icon: string }> = [
 export const CatalogManager: React.FC = () => {
   const { activeTenant, activeRole, systemRole, isLoadingTenant } =
     useSessionTenant();
+  const tutorial = useOptionalTutorial();
   const [activeTab, setActiveTab] = useState<CatalogTabId>("products");
-  const baseId = useId();
   const tabRefs = useRef<Record<CatalogTabId, HTMLButtonElement | null>>({
     products: null,
     categories: null,
     taxes: null,
   });
+
+  // Sincroniza automáticamente la pestaña activa con el paso del tutorial de catálogo
+  const activeTutorialStepId =
+    tutorial?.isOpen && tutorial.activeTour?.id === "catalog-tour"
+      ? (tutorial.activeTour.steps[tutorial.currentStepIndex]?.id ?? null)
+      : null;
+
+  const [prevTutorialStepId, setPrevTutorialStepId] = useState<string | null>(
+    activeTutorialStepId
+  );
+
+  if (activeTutorialStepId !== prevTutorialStepId) {
+    setPrevTutorialStepId(activeTutorialStepId);
+    if (
+      activeTutorialStepId === "taxes" ||
+      activeTutorialStepId === "categories" ||
+      activeTutorialStepId === "products"
+    ) {
+      setActiveTab(activeTutorialStepId);
+    }
+  }
 
   const handleTabSelect = (tabId: CatalogTabId) => {
     setActiveTab(tabId);
@@ -176,14 +199,25 @@ export const CatalogManager: React.FC = () => {
             .
           </p>
         </div>
+
+        <Button
+          href="/inventory"
+          variant="outline"
+          size="md"
+          icon="inventory_2"
+          iconPosition="left"
+        >
+          Gestionar inventario
+        </Button>
       </div>
 
       {!canEdit && (
         <Alert variant="info" title="Vista de solo lectura">
-          Tu rol actual ({activeRole ?? "Staff"}) permite consultar el catálogo,
-          precios y stock disponible, pero solo los roles{" "}
-          <strong>OWNER</strong> o <strong>ADMIN</strong> pueden crear o editar
-          registros.
+          Tu rol actual (
+          {activeRole ? TENANT_STAFF_ROLE_META[activeRole].label : "Personal"})
+          permite consultar el catálogo, precios y stock disponible, pero solo
+          los roles <strong>Propietario</strong> o{" "}
+          <strong>Administrador</strong> pueden crear o editar registros.
         </Alert>
       )}
 
@@ -195,7 +229,7 @@ export const CatalogManager: React.FC = () => {
         >
           {TABS.map((tab, index) => {
             const isSelected = activeTab === tab.id;
-            const tabDomId = `${baseId}-tab-${tab.id}`;
+            const tabDomId = `catalog-tab-${tab.id}`;
 
             return (
               <button
@@ -227,7 +261,7 @@ export const CatalogManager: React.FC = () => {
 
         <div
           role="tabpanel"
-          aria-labelledby={`${baseId}-tab-${activeTab}`}
+          aria-labelledby={`catalog-tab-${activeTab}`}
           className="pt-5"
         >
           {activeTab === "products" && (

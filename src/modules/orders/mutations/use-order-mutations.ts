@@ -10,12 +10,17 @@ import type {
   KitchenOrderResponse,
   KitchenTargetStatus,
 } from "@/schemas/kitchen.schema";
-import type { OrderResponse } from "@/schemas/order.schema";
+import type {
+  OrderResponse,
+  TableOrderCreateRequest,
+} from "@/schemas/order.schema";
 import { ordersKeys } from "../queries/keys";
 import { updateDriverOrderStatus } from "../services/driver.service";
 import { updateKitchenOrderStatus } from "../services/kitchen.service";
 import {
   assignOrderDriver,
+  createTableOrder,
+  releasePendingOrder,
   updateOrderStatus,
 } from "../services/orders.service";
 
@@ -327,6 +332,68 @@ export function useAssignOrderDriverMutation(tenantId: string | undefined) {
         updatedOrder
       );
       queryClient.invalidateQueries({ queryKey: ordersKeys.tenant(tenantId) });
+    },
+  });
+}
+
+export const useAssignDriverMutation = useAssignOrderDriverMutation;
+
+/**
+ * Mutación para liberar manualmente el stock retenido de una orden en `PENDIENTE`
+ * sin pago `APPROVED` (`POST /tenants/{tenantId}/orders/{id}/release`).
+ */
+export function useReleasePendingOrderMutation(tenantId: string | undefined) {
+  const queryClient = useQueryClient();
+
+  return useMutation<OrderResponse, Error, { orderId: string }>({
+    mutationFn: ({ orderId }) => {
+      if (!tenantId) {
+        return Promise.reject(new Error("No hay restaurante activo seleccionado."));
+      }
+      return releasePendingOrder(tenantId, orderId);
+    },
+    onSuccess: (updatedOrder) => {
+      if (!tenantId) return;
+      queryClient.setQueryData(
+        ordersKeys.detail(tenantId, updatedOrder.id),
+        updatedOrder
+      );
+      queryClient.invalidateQueries({ queryKey: ordersKeys.tenant(tenantId) });
+      queryClient.invalidateQueries({ queryKey: ordersKeys.lists(tenantId) });
+      queryClient.invalidateQueries({
+        queryKey: ordersKeys.kitchenRoot(tenantId),
+      });
+      queryClient.invalidateQueries({ queryKey: ["tracking", tenantId] });
+    },
+  });
+}
+
+/**
+ * Mutación para registrar un pedido para mesa en salón (`POST /tenants/{tenantId}/orders/table`).
+ */
+export function useCreateTableOrderMutation(tenantId: string | undefined) {
+  const queryClient = useQueryClient();
+
+  return useMutation<OrderResponse, Error, TableOrderCreateRequest>({
+    mutationFn: (payload) => {
+      if (!tenantId) {
+        return Promise.reject(
+          new Error("No hay restaurante activo seleccionado.")
+        );
+      }
+      return createTableOrder(tenantId, payload);
+    },
+    onSuccess: (createdOrder) => {
+      if (!tenantId) return;
+      queryClient.setQueryData(
+        ordersKeys.detail(tenantId, createdOrder.id),
+        createdOrder
+      );
+      queryClient.invalidateQueries({ queryKey: ordersKeys.tenant(tenantId) });
+      queryClient.invalidateQueries({
+        queryKey: ordersKeys.kitchenRoot(tenantId),
+      });
+      queryClient.invalidateQueries({ queryKey: ["store"] });
     },
   });
 }

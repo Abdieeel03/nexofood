@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert } from "@/components/ui/Alert";
@@ -10,6 +10,8 @@ import { Icon } from "@/components/ui/Icon";
 import { getApiErrorMessage, isApiError } from "@/lib/api-client";
 import { formatCurrencyPEN, formatDateTime } from "@/lib/format";
 import { PAYMENT_STATUS_META } from "@/lib/order-state-machine";
+import { buildStoreHref } from "@/lib/store-url";
+import { downloadReceiptPdf } from "@/modules/billing/lib/download-receipt-pdf";
 import { useStoreUi } from "@/stores/store-ui.store";
 import { getLastPaymentSessionKey } from "../../mutations/use-checkout-mutation";
 import { storeKeys } from "../../queries/keys";
@@ -31,6 +33,8 @@ export const CheckoutResultView: React.FC<CheckoutResultViewProps> = ({
   const queryClient = useQueryClient();
   const openAuthDialog = useStoreUi((s) => s.openAuthDialog);
   const invalidatedOnApprovalRef = useRef(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
 
   const storedPaymentId = useSyncExternalStore<string | null | undefined>(
     noopSubscribe,
@@ -142,13 +146,13 @@ export const CheckoutResultView: React.FC<CheckoutResultViewProps> = ({
           </div>
           <div className="flex flex-wrap justify-center gap-3">
             <Link
-              href={`/store/${encodeURIComponent(slug)}/orders`}
+              href={buildStoreHref(slug, "/orders")}
               className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-primary text-on-primary text-sm font-bold hover:bg-on-primary-fixed-variant transition-colors"
             >
               Ver mis pedidos
             </Link>
             <Link
-              href={`/store/${encodeURIComponent(slug)}`}
+              href={buildStoreHref(slug)}
               className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-outline-variant bg-surface-card text-sm font-bold text-on-surface hover:border-primary transition-colors"
             >
               Volver a {storeName}
@@ -190,7 +194,7 @@ export const CheckoutResultView: React.FC<CheckoutResultViewProps> = ({
             Reintentar
           </Button>
           <Link
-            href={`/store/${encodeURIComponent(slug)}`}
+            href={buildStoreHref(slug)}
             className="inline-flex items-center px-4 py-2.5 rounded-xl border border-outline-variant text-sm font-bold text-on-surface hover:border-primary"
           >
             Volver al menú
@@ -294,11 +298,38 @@ export const CheckoutResultView: React.FC<CheckoutResultViewProps> = ({
           </div>
         )}
 
+        {pdfError && <Alert variant="danger">{pdfError}</Alert>}
+
         <div className="flex flex-col sm:flex-row gap-3 pt-1">
           {isApproved ? (
             <>
+              {payment.orderId && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  isLoading={downloadingPdf}
+                  icon="picture_as_pdf"
+                  onClick={async () => {
+                    if (!payment.orderId) return;
+                    setPdfError(null);
+                    setDownloadingPdf(true);
+                    try {
+                      await downloadReceiptPdf(
+                        `/store/${encodeURIComponent(slug)}/orders/${encodeURIComponent(payment.orderId)}/receipt.pdf`,
+                        `${payment.orderNumber || payment.orderId}.pdf`
+                      );
+                    } catch (err) {
+                      setPdfError(getApiErrorMessage(err, "No se pudo descargar el ticket PDF."));
+                    } finally {
+                      setDownloadingPdf(false);
+                    }
+                  }}
+                >
+                  Ticket PDF
+                </Button>
+              )}
               <Link
-                href={`/store/${encodeURIComponent(slug)}/orders`}
+                href={buildStoreHref(slug, "/orders")}
                 className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-outline-variant bg-surface-card text-sm font-bold text-on-surface hover:border-primary hover:text-primary transition-colors"
               >
                 <Icon name="receipt_long" size={18} />
@@ -306,7 +337,10 @@ export const CheckoutResultView: React.FC<CheckoutResultViewProps> = ({
               </Link>
               {payment.orderId && (
                 <Link
-                  href={`/store/${encodeURIComponent(slug)}/orders/${encodeURIComponent(payment.orderId)}/tracking`}
+                  href={buildStoreHref(
+                    slug,
+                    `/orders/${encodeURIComponent(payment.orderId)}/tracking`
+                  )}
                   className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-secondary-container text-on-secondary text-sm font-bold hover:bg-secondary-accent shadow-cta transition-colors"
                 >
                   <Icon name="local_shipping" size={18} />
@@ -317,7 +351,7 @@ export const CheckoutResultView: React.FC<CheckoutResultViewProps> = ({
           ) : (
             <>
               <Link
-                href={`/store/${encodeURIComponent(slug)}`}
+                href={buildStoreHref(slug)}
                 className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-primary text-on-primary text-sm font-bold hover:bg-on-primary-fixed-variant transition-colors"
               >
                 <Icon name="arrow_back" size={18} />

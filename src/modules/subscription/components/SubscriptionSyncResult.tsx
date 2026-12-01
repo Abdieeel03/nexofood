@@ -69,7 +69,7 @@ export function SubscriptionSyncResult() {
         <p className="text-sm text-on-surface-variant">
           {syncMutation.isPending
             ? "Estamos sincronizando tu autorización directamente con Mercado Pago."
-            : "Consultamos tu preaprobación recurrente en Mercado Pago."}
+            : "Consultamos el estado de tu suscripción en Mercado Pago."}
         </p>
       </div>
 

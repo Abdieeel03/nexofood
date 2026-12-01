@@ -28,6 +28,7 @@ export const tenantStaffRoleEnum = z.enum([
   "ADMIN",
   "COCINERO",
   "REPARTIDOR",
+  "MESERO",
 ]);
 export type TenantStaffRole = z.infer<typeof tenantStaffRoleEnum>;
 
@@ -50,6 +51,16 @@ export const orderStatusEnum = z.enum([
   "CANCELADO",
 ]);
 export type OrderStatus = z.infer<typeof orderStatusEnum>;
+
+export const deliveryStatusEnum = z.enum([
+  "NO_REPARTO",
+  "PENDIENTE_ASIGNACION",
+  "ESPERANDO_REPARTIDOR",
+  "REPARTIDOR_LLEGO",
+  "EN_CAMINO",
+  "ENTREGADO",
+]);
+export type DeliveryStatus = z.infer<typeof deliveryStatusEnum>;
 
 export const paymentStatusEnum = z.enum([
   "PENDING",
@@ -77,6 +88,8 @@ export const notificationTypeEnum = z.enum([
   "SUBSCRIPTION_EXPIRING_SOON",
   "NEW_ORDER_RECEIVED",
   "ORDER_STATUS_CHANGED",
+  "DELIVERY_QUEUE_OFFER",
+  "DELIVERY_ASSIGNED",
 ]);
 export type NotificationType = z.infer<typeof notificationTypeEnum>;
 
@@ -92,6 +105,27 @@ export type NotificationActionStatus = z.infer<
 
 export const invitationActionTypeEnum = z.enum(["ACCEPT", "REJECT"]);
 export type InvitationActionType = z.infer<typeof invitationActionTypeEnum>;
+
+export const expenseTypeEnum = z.enum([
+  "OPERATING",
+  "NON_OPERATING",
+  "INCOME_TAX",
+]);
+export type ExpenseType = z.infer<typeof expenseTypeEnum>;
+
+export const expenseCategoryEnum = z.enum([
+  "RENT",
+  "PAYROLL",
+  "UTILITIES",
+  "MARKETING",
+  "PACKAGING",
+  "PLATFORM_FEES",
+  "MAINTENANCE",
+  "INCOME_TAX",
+  "FINANCIAL",
+  "OTHER",
+]);
+export type ExpenseCategory = z.infer<typeof expenseCategoryEnum>;
 
 export const LOCAL_TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 

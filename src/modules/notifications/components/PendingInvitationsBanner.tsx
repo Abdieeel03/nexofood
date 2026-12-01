@@ -102,8 +102,8 @@ export function PendingInvitationsBanner({
                 para unirte a un restaurante
               </h2>
               <p className="text-xs text-on-surface-variant mt-0.5">
-                Acepta la invitación para activar tu membresía de staff o
-                recházala si no reconoces la solicitud.
+                Acepta la invitación para unirte al equipo o recházala si no
+                reconoces la solicitud.
               </p>
             </div>
           </div>
@@ -128,8 +128,8 @@ export function PendingInvitationsBanner({
                         Pendiente
                       </Badge>
                     </div>
-                    <p className="text-xs text-on-surface-variant font-mono truncate">
-                      Restaurante ID: {inv.tenantId}
+                    <p className="text-xs text-on-surface-variant truncate">
+                      Código de restaurante: {inv.tenantId.slice(0, 8).toUpperCase()}
                     </p>
                     <p className="text-xs text-on-surface-variant tabular-nums">
                       Recibida el {formatDateTime(inv.createdAt)}

@@ -159,7 +159,7 @@ export function NotificationBell({
         <div
           role="dialog"
           aria-label="Bandeja rápida de notificaciones"
-          className="absolute right-0 mt-2 w-[min(24rem,calc(100vw-1.5rem))] rounded-2xl border border-outline-variant/70 bg-surface-card shadow-level-3 z-50 overflow-hidden"
+          className="fixed inset-x-3 top-16 sm:inset-x-auto sm:top-auto sm:absolute sm:right-0 sm:mt-2 sm:w-96 rounded-2xl border border-outline-variant/70 bg-surface-card shadow-level-3 z-50 overflow-hidden"
         >
           <div className="px-4 py-3 border-b border-outline-variant/50 flex items-center justify-between gap-2 bg-surface-container-low/50">
             <div className="flex items-center gap-2">
@@ -224,8 +224,8 @@ export function NotificationBell({
                   No tienes notificaciones
                 </p>
                 <p className="text-xs text-on-surface-variant">
-                  Aquí verás invitaciones de staff, alertas de stock, horarios y
-                  pedidos.
+                  Aquí verás invitaciones de equipo, alertas de stock, horarios
+                  y pedidos.
                 </p>
               </div>
             ) : (

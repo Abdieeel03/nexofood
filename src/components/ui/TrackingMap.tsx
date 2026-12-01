@@ -129,7 +129,10 @@ export const TrackingMap: React.FC<TrackingMapProps> = ({
       const map = L.map(containerRef.current, {
         center: [centerLat, centerLng],
         zoom: 14,
+        zoomControl: false,
       });
+
+      L.control.zoom({ position: "bottomright" }).addTo(map);
 
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: "&copy; OpenStreetMap contributors",
@@ -299,7 +302,7 @@ export const TrackingMap: React.FC<TrackingMapProps> = ({
   return (
     <div className={`space-y-2 ${className}`}>
       <div
-        className={`relative isolate z-0 w-full ${heightClassName} rounded-2xl border border-outline-variant overflow-hidden bg-surface-container`}
+        className={`nexofood-map-shell relative isolate z-0 w-full ${heightClassName} rounded-2xl border border-outline-variant/80 overflow-hidden bg-surface-container shadow-level-1`}
       >
         <div ref={containerRef} className="w-full h-full" />
 
@@ -307,9 +310,9 @@ export const TrackingMap: React.FC<TrackingMapProps> = ({
           type="button"
           onClick={handleRecenter}
           aria-label="Centrar mapa en la ruta"
-          className="absolute top-3 right-3 z-[400] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-card/95 border border-outline-variant text-xs font-bold text-on-surface shadow-level-1 hover:bg-surface-container-low cursor-pointer"
+          className="absolute top-3 right-3 z-[400] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-surface-card/95 backdrop-blur-md border border-outline-variant/70 text-xs font-semibold text-on-surface shadow-level-2 hover:bg-surface-card hover:text-primary cursor-pointer transition-colors"
         >
-          <Icon name="center_focus_strong" size={16} />
+          <Icon name="center_focus_strong" size={15} className="text-primary" />
           <span>Centrar</span>
         </button>
       </div>

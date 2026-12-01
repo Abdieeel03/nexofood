@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { getApiErrorMessage } from "@/lib/api-client";
 import { formatCurrencyPEN, formatScheduleRange } from "@/lib/format";
+import { buildStoreHref } from "@/lib/store-url";
 import type { CartItemResponse } from "@/schemas/cart.schema";
 import { useStoreUi } from "@/stores/store-ui.store";
 import { useActiveStoreSlug } from "../../hooks/use-active-store-slug";
@@ -24,6 +25,7 @@ import {
   useStorefrontMenuQuery,
   useTenantBySlugQuery,
 } from "../../queries/use-storefront-catalog-queries";
+import { DeliveryPromoCard } from "../DeliveryPromoCard/DeliveryPromoCard";
 
 export const CartDrawer: React.FC = () => {
   const isOpen = useStoreUi((s) => s.isCartOpen);
@@ -111,13 +113,6 @@ export const CartDrawer: React.FC = () => {
             <p className="text-sm text-on-surface-variant">
               Cada restaurante tiene un carrito independiente.
             </p>
-            <Link
-              href="/store"
-              onClick={closeCart}
-              className="mt-2 inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-primary text-on-primary text-sm font-bold hover:bg-on-primary-fixed-variant transition-colors"
-            >
-              Buscar restaurante
-            </Link>
           </div>
         )}
       </aside>
@@ -232,7 +227,7 @@ const CartDrawerBody: React.FC<CartDrawerBodyProps> = ({
           tu pedido.
         </p>
         <Link
-          href={`/store/${encodeURIComponent(slug)}`}
+          href={buildStoreHref(slug)}
           onClick={onClose}
           className="mt-2 inline-flex items-center justify-center px-4 py-2.5 rounded-xl border border-outline-variant text-sm font-bold text-on-surface hover:border-primary hover:text-primary transition-colors"
         >
@@ -429,6 +424,18 @@ const CartDrawerBody: React.FC<CartDrawerBodyProps> = ({
       </div>
 
       <div className="shrink-0 px-5 py-4 border-t border-outline-variant/50 bg-surface-container-low space-y-3">
+        <DeliveryPromoCard
+          freeDeliveryMinSubtotal={
+            tenant?.freeDeliveryMinSubtotal ?? menu?.freeDeliveryMinSubtotal
+          }
+          maxDeliveryFee={tenant?.maxDeliveryFee ?? menu?.maxDeliveryFee}
+          cartSubtotal={cart.total}
+          deliveryEnabled={
+            (menu?.deliveryEnabled ?? tenant?.deliveryEnabled ?? true) !== false
+          }
+          variant="compact"
+        />
+
         <dl className="space-y-1.5 text-sm">
           <div className="flex items-center justify-between font-extrabold text-base text-on-surface">
             <dt>Subtotal productos</dt>

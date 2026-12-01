@@ -2,11 +2,19 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+import { apiClient } from "@/lib/api-client";
+import {
+  playNotificationSound,
+  playOrderSound,
+} from "@/lib/notification-sound";
+import { getRealtimeApiBaseUrl } from "@/lib/realtime-url";
 import {
   notificationResponseSchema,
   notificationSseConnectedEventSchema,
+  notificationStreamTicketResponseSchema,
   unreadNotificationCountResponseSchema,
   type NotificationResponse,
+  type NotificationStreamTicketResponse,
 } from "@/schemas/notification.schema";
 import { notificationsKeys } from "../queries/keys";
 
@@ -19,12 +27,11 @@ export interface UseNotificationStreamResult {
   isConnected: boolean;
 }
 
-const STREAM_URL = "/api/bff/notifications/stream";
-
 /**
- * Suscribe al stream SSE de notificaciones (`/api/bff/notifications/stream`)
- * usando cookies `httpOnly` a través del proxy BFF y sincroniza el caché de
- * TanStack Query ante eventos `connected`, `notification` y `unread-count`.
+ * Suscribe al stream en tiempo real de notificaciones usando ticket temporal
+ * (`/notifications/stream-ticket`) + `EventSource` contra `getRealtimeApiBaseUrl()`,
+ * sincronizando el caché de TanStack Query ante eventos `connected`, `notification`
+ * y `unread-count`.
  */
 export function useNotificationStream({
   enabled = true,
@@ -43,9 +50,13 @@ export function useNotificationStream({
       return;
     }
 
-    const eventSource = new EventSource(STREAM_URL, { withCredentials: true });
+    let cancelled = false;
+    let eventSource: EventSource | null = null;
+    let reconnectTimer: number | null = null;
+    const abortController = new AbortController();
 
     const handleConnected = (event: MessageEvent<string>) => {
+      if (cancelled) return;
       setIsStreamConnected(true);
       try {
         const parsed = notificationSseConnectedEventSchema.safeParse(
@@ -86,10 +97,23 @@ export function useNotificationStream({
           queryKey: ["notifications", "list"],
         });
 
+        if (notification.type === "NEW_ORDER_RECEIVED") {
+          playOrderSound();
+        } else {
+          playNotificationSound();
+        }
+
         if (notification.type === "STAFF_INVITATION") {
           void queryClient.invalidateQueries({
             queryKey: notificationsKeys.myInvitations,
           });
+        }
+
+        if (
+          notification.type === "DELIVERY_QUEUE_OFFER" ||
+          notification.type === "DELIVERY_ASSIGNED"
+        ) {
+          void queryClient.invalidateQueries({ queryKey: ["orders"] });
         }
 
         onNotificationRef.current?.(notification);
@@ -98,40 +122,83 @@ export function useNotificationStream({
       }
     };
 
-    const handleError = () => {
-      setIsStreamConnected(false);
+    const scheduleReconnect = () => {
+      if (cancelled || reconnectTimer !== null) return;
+      reconnectTimer = window.setTimeout(() => {
+        reconnectTimer = null;
+        void connect();
+      }, 5_000);
     };
 
-    eventSource.addEventListener(
-      "connected",
-      handleConnected as EventListener
-    );
-    eventSource.addEventListener(
-      "unread-count",
-      handleUnreadCount as EventListener
-    );
-    eventSource.addEventListener(
-      "notification",
-      handleNotification as EventListener
-    );
-    eventSource.addEventListener("error", handleError);
+    const connect = async () => {
+      if (cancelled) return;
+      try {
+        const ticketRes = await apiClient.post<NotificationStreamTicketResponse>(
+          "/notifications/stream-ticket",
+          undefined,
+          {
+            schema: notificationStreamTicketResponseSchema,
+            signal: abortController.signal,
+          }
+        );
+        if (cancelled) return;
+
+        const streamUrl = `${getRealtimeApiBaseUrl()}/notifications/stream?ticket=${encodeURIComponent(ticketRes.ticket)}`;
+        const es = new EventSource(streamUrl);
+        eventSource = es;
+
+        es.addEventListener("connected", handleConnected as EventListener);
+        es.addEventListener(
+          "unread-count",
+          handleUnreadCount as EventListener
+        );
+        es.addEventListener(
+          "notification",
+          handleNotification as EventListener
+        );
+        es.addEventListener("error", () => {
+          if (cancelled) return;
+          setIsStreamConnected(false);
+          es.close();
+          if (eventSource === es) {
+            eventSource = null;
+          }
+          scheduleReconnect();
+        });
+      } catch {
+        if (!cancelled) {
+          setIsStreamConnected(false);
+          scheduleReconnect();
+        }
+      }
+    };
+
+    void connect();
 
     return () => {
+      cancelled = true;
       setIsStreamConnected(false);
-      eventSource.removeEventListener(
-        "connected",
-        handleConnected as EventListener
-      );
-      eventSource.removeEventListener(
-        "unread-count",
-        handleUnreadCount as EventListener
-      );
-      eventSource.removeEventListener(
-        "notification",
-        handleNotification as EventListener
-      );
-      eventSource.removeEventListener("error", handleError);
-      eventSource.close();
+      abortController.abort();
+      if (reconnectTimer !== null) {
+        window.clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (eventSource) {
+        eventSource.removeEventListener(
+          "connected",
+          handleConnected as EventListener
+        );
+        eventSource.removeEventListener(
+          "unread-count",
+          handleUnreadCount as EventListener
+        );
+        eventSource.removeEventListener(
+          "notification",
+          handleNotification as EventListener
+        );
+        eventSource.close();
+        eventSource = null;
+      }
     };
   }, [enabled, queryClient]);
 

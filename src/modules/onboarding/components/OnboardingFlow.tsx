@@ -1,6 +1,11 @@
 "use client";
 
-import React, { useCallback, useId, useState } from "react";
+import React, {
+  useCallback,
+  useId,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Controller, useForm, useWatch } from "react-hook-form";
@@ -13,18 +18,33 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { ImageUploadField } from "@/components/ui/ImageUploadField";
 import { MapPicker } from "@/components/ui/MapPicker";
+import { PhoneInput } from "@/components/ui/PhoneInput";
+import { TenantFiscalSection } from "@/modules/billing/components/TenantFiscalSection";
+import { useAddressGeocode } from "@/hooks/use-address-geocode";
 import {
   apiClient,
   getApiErrorMessage,
   isApiError,
 } from "@/lib/api-client";
 import {
+  filterDecimalInput,
+  filterSlugInput,
+  handleNumericKeyDown,
+  withInputFilter,
+} from "@/lib/input-filters";
+import {
   formatCurrencyPEN,
   formatDate,
   slugify,
   toApiLocalTime,
 } from "@/lib/format";
-import { SUBSCRIPTION_STATUS_META } from "@/lib/order-state-machine";
+import {
+  SUBSCRIPTION_STATUS_META,
+  TENANT_STAFF_ROLE_META,
+} from "@/lib/order-state-machine";
+import { getDefaultRoleHomePath } from "@/lib/permissions";
+import { scrollToFeedbackTop } from "@/lib/scroll-to-top";
+import { buildStoreDisplayUrl } from "@/lib/store-url";
 import { useSessionTenant } from "@/modules/app/components/SessionTenantProvider";
 import { PendingInvitationsBanner } from "@/modules/notifications";
 import {
@@ -56,10 +76,21 @@ const optionalNumberTransform = (value: unknown) => {
   return Number.isFinite(num) ? num : undefined;
 };
 
+const subscribeEmpty = () => () => {};
+
+function useHasCreateParam(): boolean {
+  return useSyncExternalStore(
+    subscribeEmpty,
+    () => new URLSearchParams(window.location.search).get("create") === "1",
+    () => false
+  );
+}
+
 export function OnboardingFlow() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const baseId = useId();
+  const hasCreateParam = useHasCreateParam();
   const {
     user,
     activeTenant,
@@ -70,13 +101,20 @@ export function OnboardingFlow() {
   } = useSessionTenant();
 
   const [selectedPlanId, setSelectedPlanId] = useState<string>("");
-  const [cardModalPlan, setCardModalPlan] =
-    useState<SubscriptionPlanResponse | null>(null);
+  const [cardModalState, setCardModalState] = useState<{
+    plan: SubscriptionPlanResponse;
+    mode: "checkout" | "trial";
+  } | null>(null);
   const [step1Error, setStep1Error] = useState<string | null>(null);
   const [step1Info, setStep1Info] = useState<string | null>(null);
   const [step2Success, setStep2Success] = useState<string | null>(null);
   const [step2Error, setStep2Error] = useState<string | null>(null);
   const [slugEditedManually, setSlugEditedManually] = useState(false);
+  const [showCreateStore, setShowCreateStore] = useState<boolean | null>(null);
+  const [switchingTenantId, setSwitchingTenantId] = useState<string | null>(
+    null
+  );
+  const [switchError, setSwitchError] = useState<string | null>(null);
 
   const alreadyOwnsTenant =
     activeTenant?.ownerId === user.id ||
@@ -117,27 +155,19 @@ export function OnboardingFlow() {
   const selectedPlan =
     plans.find((plan) => plan.id === effectiveSelectedPlanId) ?? null;
 
-  const startTrialMutation = useMutation({
-    mutationFn: (planId: string) =>
-      apiClient.post<SubscriptionResponse>(
-        "/subscriptions",
-        cleanPayload({ planId }),
-        { schema: subscriptionResponseSchema }
-      ),
-    onSuccess: (sub) => {
+  const handleTrialSuccess = useCallback(
+    (sub: SubscriptionResponse) => {
+      setCardModalState(null);
       setStep1Error(null);
       setStep1Info(null);
       setStep2Success(
-        `¡Prueba gratuita del plan ${sub.plan.name} activada! Ahora registra los datos de tu restaurante.`
+        `¡Prueba gratuita de ${sub.plan.trialDays} días del plan ${sub.plan.name} activada! No se realizó ningún cobro hoy (próximo cobro el ${formatDate(sub.endDate)} si no cancelas antes). Ahora registra los datos de tu restaurante.`
       );
       queryClient.setQueryData(["subscriptions", "me"], sub);
+      scrollToFeedbackTop();
     },
-    onError: (err) => {
-      setStep1Error(
-        getApiErrorMessage(err, "No se pudo iniciar la prueba gratuita.")
-      );
-    },
-  });
+    [queryClient]
+  );
 
   const handleCheckoutCompleted = useCallback(
     async (
@@ -198,7 +228,7 @@ export function OnboardingFlow() {
           queryClient.setQueryData(["subscriptions", "me"], refreshedSub);
         }
 
-        setCardModalPlan(null);
+        setCardModalState(null);
         setStep1Error(null);
 
         const resolvedPlanName =
@@ -218,6 +248,7 @@ export function OnboardingFlow() {
             `Tu solicitud para el plan ${resolvedPlanName} fue registrada y está pendiente de confirmación en Mercado Pago. Pulsa "Sincronizar estado" en unos segundos.`
           );
         }
+        scrollToFeedbackTop();
         return;
       }
 
@@ -268,15 +299,21 @@ export function OnboardingFlow() {
           `Estado actual de la suscripción: ${SUBSCRIPTION_STATUS_META[sub.status].label}. Completa la autorización en Mercado Pago para continuar.`
         );
       }
+      scrollToFeedbackTop();
     },
     onError: (err) => {
       setStep1Error(
         getApiErrorMessage(err, "No se pudo sincronizar el estado con Mercado Pago.")
       );
+      scrollToFeedbackTop();
     },
   });
 
-  const tenantForm = useForm<TenantCreateRequest>({
+  const tenantForm = useForm<
+    z.input<typeof tenantCreateRequestSchema>,
+    unknown,
+    TenantCreateRequest
+  >({
     resolver: zodResolver(tenantCreateRequestSchema),
     mode: "onBlur",
     reValidateMode: "onChange",
@@ -289,10 +326,19 @@ export function OnboardingFlow() {
       bannerUrl: "",
       deliveryRadiusKm: 5,
       defaultDeliveryFee: 0,
+      freeDeliveryMinSubtotal: null,
+      maxDeliveryFee: null,
       latitude: null,
       longitude: null,
       openingTime: "09:00",
       closingTime: "23:00",
+      deliveryEnabled: true,
+      takeawayEnabled: true,
+      dineInEnabled: true,
+      ruc: "",
+      businessName: "",
+      fiscalAddress: "",
+      allowInvoice: true,
     },
   });
 
@@ -312,6 +358,29 @@ export function OnboardingFlow() {
     control: tenantForm.control,
     name: "slug",
   });
+  const watchedDeliveryEnabled = useWatch({
+    control: tenantForm.control,
+    name: "deliveryEnabled",
+  });
+  const watchedTakeawayEnabled = useWatch({
+    control: tenantForm.control,
+    name: "takeawayEnabled",
+  });
+  const watchedDineInEnabled = useWatch({
+    control: tenantForm.control,
+    name: "dineInEnabled",
+  });
+  const watchedRuc = useWatch({ control: tenantForm.control, name: "ruc" }) ?? "";
+  const watchedBusinessName =
+    useWatch({ control: tenantForm.control, name: "businessName" }) ?? "";
+  const watchedFiscalAddress =
+    useWatch({ control: tenantForm.control, name: "fiscalAddress" }) ?? "";
+  const watchedAllowInvoice =
+    useWatch({ control: tenantForm.control, name: "allowInvoice" }) ?? true;
+  const hasAnyModalityEnabled =
+    Boolean(watchedDeliveryEnabled) ||
+    Boolean(watchedTakeawayEnabled) ||
+    Boolean(watchedDineInEnabled);
 
   const updateCoords = (latitude: number | null, longitude: number | null) => {
     tenantForm.setValue("latitude", latitude, {
@@ -324,6 +393,32 @@ export function OnboardingFlow() {
     });
     void tenantForm.trigger(["latitude", "longitude"]);
   };
+
+  const hasStaffMemberships = user.staffMemberships.length > 0;
+  const isCreateStoreOpen = showCreateStore ?? hasCreateParam;
+  const isOnboardingFlowVisible = !hasStaffMemberships || isCreateStoreOpen;
+  const subscription = subscriptionQuery.data ?? null;
+  const hasActiveSubscription =
+    subscription?.status === "TRIAL" || subscription?.status === "ACTIVE";
+  const currentStep = hasActiveSubscription ? 2 : 1;
+
+  const watchedAddress = useWatch({
+    control: tenantForm.control,
+    name: "address",
+  });
+  const addressGeocode = useAddressGeocode({
+    address: watchedAddress,
+    hasInitialCoords: false,
+    resetKey: "onboarding",
+    enabled: isOnboardingFlowVisible && currentStep === 2,
+    onResolved: ({ latitude, longitude }) => updateCoords(latitude, longitude),
+    onAddressTextResolved: (displayName) => {
+      tenantForm.setValue("address", displayName, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+    },
+  });
 
   const createTenantMutation = useMutation({
     mutationFn: (values: TenantCreateRequest) => {
@@ -345,8 +440,17 @@ export function OnboardingFlow() {
         longitude: hasBothCoords ? values.longitude : undefined,
         deliveryRadiusKm: values.deliveryRadiusKm,
         defaultDeliveryFee: values.defaultDeliveryFee,
+        freeDeliveryMinSubtotal: values.freeDeliveryMinSubtotal ?? undefined,
+        maxDeliveryFee: values.maxDeliveryFee ?? undefined,
         openingTime: toApiLocalTime(values.openingTime),
         closingTime: toApiLocalTime(values.closingTime),
+        deliveryEnabled: values.deliveryEnabled ?? true,
+        takeawayEnabled: values.takeawayEnabled ?? true,
+        dineInEnabled: values.dineInEnabled ?? true,
+        ruc: values.ruc?.trim() || undefined,
+        businessName: values.ruc?.trim() ? values.businessName?.trim() || undefined : undefined,
+        fiscalAddress: values.ruc?.trim() ? values.fiscalAddress?.trim() || undefined : undefined,
+        allowInvoice: values.allowInvoice ?? true,
       });
 
       return apiClient.post<TenantResponse>("/tenants", payload, {
@@ -357,6 +461,7 @@ export function OnboardingFlow() {
       setActiveTenant(createdTenant);
       await refreshUser();
       await refreshTenant();
+      scrollToFeedbackTop();
       router.push("/dashboard");
       router.refresh();
     },
@@ -364,6 +469,7 @@ export function OnboardingFlow() {
       setStep2Error(
         getApiErrorMessage(err, "No se pudo crear el restaurante.")
       );
+      scrollToFeedbackTop();
     },
   });
 
@@ -379,7 +485,7 @@ export function OnboardingFlow() {
               Ya cuentas con un restaurante registrado
             </h1>
             <p className="text-sm text-on-surface-variant">
-              En NexoFood cada cuenta puede ser propietaria (OWNER) de un
+              En NexoFood cada cuenta puede ser propietaria de un único
               restaurante.
             </p>
           </div>
@@ -392,6 +498,15 @@ export function OnboardingFlow() {
             <span>Ir al panel principal</span>
             <Icon name="arrow_forward" size={18} />
           </Link>
+          {user.staffMemberships.length > 0 && (
+            <Link
+              href="/workspaces"
+              className="inline-flex items-center gap-2 rounded-xl border border-outline-variant px-5 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-container-low transition-colors"
+            >
+              <Icon name="store" size={18} />
+              <span>Ir a mis restaurantes</span>
+            </Link>
+          )}
           <Link
             href="/dashboard/subscription"
             className="inline-flex items-center gap-2 rounded-xl border border-outline-variant px-5 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-container-low transition-colors"
@@ -403,21 +518,57 @@ export function OnboardingFlow() {
     );
   }
 
-  const subscription = subscriptionQuery.data ?? null;
-  const hasActiveSubscription =
-    subscription?.status === "TRIAL" || subscription?.status === "ACTIVE";
-  const currentStep = hasActiveSubscription ? 2 : 1;
+  const handleWorkInMembership = async (
+    membership: (typeof user.staffMemberships)[number]
+  ) => {
+    setSwitchError(null);
+    setSwitchingTenantId(membership.tenantId);
+    try {
+      await switchTenant(membership.tenantId);
+      const targetPath = getDefaultRoleHomePath(
+        membership.staffRole,
+        user.systemRole
+      );
+      router.push(targetPath);
+      router.refresh();
+    } catch (err) {
+      setSwitchError(
+        getApiErrorMessage(
+          err,
+          "No pudimos cambiar al restaurante seleccionado."
+        )
+      );
+      setSwitchingTenantId(null);
+    }
+  };
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      <header className="space-y-2">
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-on-surface tracking-tight">
-          Configura tu restaurante en NexoFood
-        </h1>
-        <p className="text-sm text-on-surface-variant max-w-2xl">
-          Activa tu plan SaaS y registra los datos comerciales, horario y
-          cobertura de tu restaurante para comenzar a vender online.
-        </p>
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-2">
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-on-surface tracking-tight">
+            {hasStaffMemberships && !hasCreateParam
+              ? "Tu espacio de trabajo en NexoFood"
+              : "Configura tu restaurante en NexoFood"}
+          </h1>
+          <p className="text-sm text-on-surface-variant max-w-2xl">
+            {hasStaffMemberships && !hasCreateParam
+              ? "Ingresa al restaurante donde ya colaboras o inicia tu propio negocio en la plataforma."
+              : "Activa tu plan y registra los datos comerciales, horario y cobertura de tu restaurante para comenzar a vender en línea."}
+          </p>
+        </div>
+
+        {hasStaffMemberships && (
+          <Link
+            href="/workspaces"
+            className="inline-flex items-center gap-2 rounded-xl border border-outline-variant bg-surface-card px-4 py-2 text-sm font-semibold text-on-surface hover:bg-surface-container-low transition-colors shrink-0"
+          >
+            <Icon name="store" size={18} className="text-primary" />
+            <span>
+              {hasCreateParam ? "Volver a mis restaurantes" : "Mis restaurantes"}
+            </span>
+          </Link>
+        )}
       </header>
 
       <PendingInvitationsBanner
@@ -431,7 +582,116 @@ export function OnboardingFlow() {
         }}
       />
 
-      {/* Progress Stepper */}
+      {hasStaffMemberships && !hasCreateParam && (
+        <div className="space-y-6">
+          {/* Section A: Restaurantes donde tienes un rol asignado */}
+          <section className="rounded-2xl border border-outline-variant/70 bg-surface-card p-6 shadow-level-1 space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-mint-subtle text-primary flex items-center justify-center shrink-0">
+                <Icon name="work" size={22} />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-on-surface">
+                  Restaurantes donde tienes un rol asignado
+                </h2>
+                <p className="text-xs text-on-surface-variant">
+                  Accede directamente al panel operativo del local donde
+                  colaboras.
+                </p>
+              </div>
+            </div>
+
+            {switchError && (
+              <Alert
+                variant="danger"
+                autoScroll
+                onDismiss={() => setSwitchError(null)}
+              >
+                {switchError}
+              </Alert>
+            )}
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {user.staffMemberships.map((membership) => {
+                const roleMeta = TENANT_STAFF_ROLE_META[membership.staffRole];
+                const isSwitching = switchingTenantId === membership.tenantId;
+                return (
+                  <div
+                    key={membership.tenantId}
+                    className="rounded-xl border border-outline-variant/80 bg-surface-container-low/50 p-4 flex flex-col justify-between gap-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="text-base font-bold text-on-surface truncate">
+                          {membership.tenantName}
+                        </p>
+                        <p className="text-xs text-on-surface-variant truncate">
+                          {buildStoreDisplayUrl(membership.tenantSlug)}
+                        </p>
+                      </div>
+                      <Badge variant={roleMeta.variant} size="sm">
+                        {roleMeta.label}
+                      </Badge>
+                    </div>
+
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="md"
+                      fullWidth
+                      icon="arrow_forward"
+                      iconPosition="right"
+                      isLoading={isSwitching}
+                      disabled={switchingTenantId !== null && !isSwitching}
+                      onClick={() => void handleWorkInMembership(membership)}
+                    >
+                      Trabajar en este restaurante
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Section B: Crear mi propio restaurante */}
+          <section className="rounded-2xl border border-outline-variant/70 bg-surface-card p-6 shadow-level-1 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-secondary-container text-on-secondary flex items-center justify-center shrink-0">
+                  <Icon name="storefront" size={22} />
+                </div>
+                <div>
+                  <h2 className="text-lg font-bold text-on-surface">
+                    Crear mi propio restaurante
+                  </h2>
+                  <p className="text-xs text-on-surface-variant">
+                    ¿Deseas emprender con tu propia marca? Activa un plan y
+                    lanza tu tienda online independiente.
+                  </p>
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                variant={isCreateStoreOpen ? "outline" : "secondary"}
+                size="md"
+                icon={isCreateStoreOpen ? "expand_less" : "add_business"}
+                iconPosition="left"
+                aria-expanded={isCreateStoreOpen}
+                onClick={() => setShowCreateStore(!isCreateStoreOpen)}
+              >
+                {isCreateStoreOpen
+                  ? "Ocultar formulario"
+                  : "Quiero abrir mi propia tienda"}
+              </Button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {isOnboardingFlowVisible && (
+        <div className="space-y-6">
+          {/* Progress Stepper */}
       <nav aria-label="Progreso de activación">
         <ol className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <li
@@ -485,7 +745,7 @@ export function OnboardingFlow() {
                 Datos del restaurante
               </p>
               <p className="text-xs text-on-surface-variant">
-                Nombre, slug público, cobertura y tarifas
+                Nombre, enlace público, cobertura y tarifas
               </p>
             </div>
           </li>
@@ -498,7 +758,7 @@ export function OnboardingFlow() {
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="text-lg font-bold text-on-surface">
-                Elige tu plan SaaS
+                Elige tu plan
               </h2>
               <p className="text-sm text-on-surface-variant mt-0.5">
                 {paymentConfig.cardPaymentsEnabled
@@ -514,12 +774,20 @@ export function OnboardingFlow() {
           </div>
 
           {step1Error && (
-            <Alert variant="danger" onDismiss={() => setStep1Error(null)}>
+            <Alert
+              variant="danger"
+              autoScroll
+              onDismiss={() => setStep1Error(null)}
+            >
               {step1Error}
             </Alert>
           )}
           {step1Info && (
-            <Alert variant="info" onDismiss={() => setStep1Info(null)}>
+            <Alert
+              variant="info"
+              autoScroll
+              onDismiss={() => setStep1Info(null)}
+            >
               {step1Info}
             </Alert>
           )}
@@ -586,9 +854,16 @@ export function OnboardingFlow() {
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div>
-                            <span className="text-base font-extrabold text-on-surface block">
-                              {plan.name}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-base font-extrabold text-on-surface">
+                                {plan.name}
+                              </span>
+                              {plan.trialDays > 0 && (
+                                <Badge variant="info" size="sm">
+                                  {plan.trialDays} días gratis
+                                </Badge>
+                              )}
+                            </div>
                             <span className="text-2xl font-extrabold text-primary tabular-nums mt-1 block">
                               {formatCurrencyPEN(plan.price)}
                               <span className="text-xs font-semibold text-on-surface-variant">
@@ -627,7 +902,10 @@ export function OnboardingFlow() {
                               size={16}
                               className="text-primary"
                             />
-                            <span>Storefront propio, KDS y tracking GPS</span>
+                            <span>
+                              Tienda en línea propia, pantalla de cocina y
+                              seguimiento GPS
+                            </span>
                           </li>
                         </ul>
                       </label>
@@ -637,22 +915,33 @@ export function OnboardingFlow() {
               </fieldset>
 
               <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-outline-variant/50">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="lg"
-                  icon="rocket_launch"
-                  iconPosition="left"
-                  disabled={!effectiveSelectedPlanId}
-                  isLoading={startTrialMutation.isPending}
-                  onClick={() => {
-                    setStep1Error(null);
-                    setStep1Info(null);
-                    startTrialMutation.mutate(effectiveSelectedPlanId);
-                  }}
-                >
-                  Iniciar prueba gratuita
-                </Button>
+                {selectedPlan &&
+                  selectedPlan.trialDays > 0 &&
+                  (!subscriptionQuery.data ||
+                    subscriptionQuery.data.status === "PENDING") && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="lg"
+                      icon="rocket_launch"
+                      iconPosition="left"
+                      disabled={paymentConfig.isLoading}
+                      onClick={() => {
+                        setStep1Error(null);
+                        setStep1Info(null);
+                        if (!paymentConfig.cardPaymentsEnabled) {
+                          setStep1Error(
+                            "El registro de tarjeta con Mercado Pago no está habilitado en este entorno para activar el período de prueba."
+                          );
+                          scrollToFeedbackTop();
+                          return;
+                        }
+                        setCardModalState({ plan: selectedPlan, mode: "trial" });
+                      }}
+                    >
+                      Iniciar prueba gratis ({selectedPlan.trialDays} días)
+                    </Button>
+                  )}
 
                 <Button
                   type="button"
@@ -669,7 +958,10 @@ export function OnboardingFlow() {
                     setStep1Error(null);
                     setStep1Info(null);
                     if (paymentConfig.cardPaymentsEnabled) {
-                      setCardModalPlan(selectedPlan);
+                      setCardModalState({
+                        plan: selectedPlan,
+                        mode: "checkout",
+                      });
                       return;
                     }
                     startCheckoutMutation.mutate(
@@ -682,6 +974,7 @@ export function OnboardingFlow() {
                               "No se pudo generar el enlace de pago en Mercado Pago."
                             )
                           );
+                          scrollToFeedbackTop();
                         },
                       }
                     );
@@ -718,6 +1011,7 @@ export function OnboardingFlow() {
           {step2Success && (
             <Alert
               variant="success"
+              autoScroll
               title="Suscripción activada"
               onDismiss={() => setStep2Success(null)}
             >
@@ -726,19 +1020,130 @@ export function OnboardingFlow() {
           )}
 
           {step2Error && (
-            <Alert variant="danger" onDismiss={() => setStep2Error(null)}>
+            <Alert
+              variant="danger"
+              autoScroll
+              onDismiss={() => setStep2Error(null)}
+            >
               {step2Error}
             </Alert>
           )}
 
           <form
-            onSubmit={tenantForm.handleSubmit((data) => {
-              setStep2Error(null);
-              createTenantMutation.mutate(data);
-            })}
+            onSubmit={tenantForm.handleSubmit(
+              (data) => {
+                setStep2Error(null);
+                if (
+                  !data.deliveryEnabled &&
+                  !data.takeawayEnabled &&
+                  !data.dineInEnabled
+                ) {
+                  setStep2Error(
+                    "Debes habilitar al menos una modalidad de atención (Delivery, Para llevar o Consumo en salón)."
+                  );
+                  scrollToFeedbackTop();
+                  return;
+                }
+                createTenantMutation.mutate(data);
+              },
+              () => {
+                setStep2Error(
+                  "Revisa los campos marcados en rojo antes de crear tu restaurante."
+                );
+                scrollToFeedbackTop();
+              }
+            )}
             noValidate
             className="space-y-5"
           >
+            <fieldset className="space-y-2.5">
+              <legend className="text-sm font-bold text-on-surface">
+                Modalidades de atención disponibles{" "}
+                <span aria-hidden="true">*</span>
+              </legend>
+              <p className="text-xs text-on-surface-variant">
+                Elige cómo podrán pedir tus clientes desde tu tienda online.
+                Debes mantener al menos una modalidad activa.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <label
+                  className={`flex items-start gap-3 rounded-xl border p-3.5 cursor-pointer transition-colors ${
+                    watchedDeliveryEnabled
+                      ? "border-primary bg-mint-subtle/40"
+                      : "border-outline-variant bg-surface-container-low/50 hover:border-outline"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    {...tenantForm.register("deliveryEnabled")}
+                    className="mt-0.5 h-5 w-5 accent-primary cursor-pointer shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <span className="flex items-center gap-1.5 text-sm font-bold text-on-surface">
+                      <Icon name="two_wheeler" size={16} className="text-primary" />
+                      <span>Delivery a domicilio</span>
+                    </span>
+                    <span className="text-xs text-on-surface-variant block mt-0.5">
+                      Envíos dentro de tu radio de cobertura.
+                    </span>
+                  </div>
+                </label>
+
+                <label
+                  className={`flex items-start gap-3 rounded-xl border p-3.5 cursor-pointer transition-colors ${
+                    watchedTakeawayEnabled
+                      ? "border-primary bg-mint-subtle/40"
+                      : "border-outline-variant bg-surface-container-low/50 hover:border-outline"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    {...tenantForm.register("takeawayEnabled")}
+                    className="mt-0.5 h-5 w-5 accent-primary cursor-pointer shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <span className="flex items-center gap-1.5 text-sm font-bold text-on-surface">
+                      <Icon name="shopping_bag" size={16} className="text-primary" />
+                      <span>Para llevar / Recojo en tienda</span>
+                    </span>
+                    <span className="text-xs text-on-surface-variant block mt-0.5">
+                      El cliente recoge su pedido en tu local.
+                    </span>
+                  </div>
+                </label>
+
+                <label
+                  className={`flex items-start gap-3 rounded-xl border p-3.5 cursor-pointer transition-colors ${
+                    watchedDineInEnabled
+                      ? "border-primary bg-mint-subtle/40"
+                      : "border-outline-variant bg-surface-container-low/50 hover:border-outline"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    {...tenantForm.register("dineInEnabled")}
+                    className="mt-0.5 h-5 w-5 accent-primary cursor-pointer shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <span className="flex items-center gap-1.5 text-sm font-bold text-on-surface">
+                      <Icon name="restaurant" size={16} className="text-primary" />
+                      <span>Consumo en salón</span>
+                    </span>
+                    <span className="text-xs text-on-surface-variant block mt-0.5">
+                      Pedidos para disfrutar en tus mesas.
+                    </span>
+                  </div>
+                </label>
+              </div>
+              {!hasAnyModalityEnabled && (
+                <p className="flex items-center gap-1 text-xs font-semibold text-error">
+                  <Icon name="error" size={14} />
+                  <span>
+                    Selecciona al menos una modalidad de atención para continuar.
+                  </span>
+                </p>
+              )}
+            </fieldset>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label
@@ -788,7 +1193,7 @@ export function OnboardingFlow() {
                   htmlFor={`${baseId}-slug`}
                   className="block text-sm font-semibold text-on-surface mb-1.5"
                 >
-                  Slug del storefront <span aria-hidden="true">*</span>
+                  Dirección web de tu tienda <span aria-hidden="true">*</span>
                 </label>
                 <input
                   id={`${baseId}-slug`}
@@ -805,20 +1210,23 @@ export function OnboardingFlow() {
                       ? `${baseId}-slug-help ${baseId}-slug-err`
                       : `${baseId}-slug-help`
                   }
-                  {...tenantForm.register("slug", {
-                    onChange: () => {
-                      setSlugEditedManually(true);
-                    },
-                  })}
+                  {...withInputFilter(
+                    tenantForm.register("slug", {
+                      onChange: () => {
+                        setSlugEditedManually(true);
+                      },
+                    }),
+                    filterSlugInput
+                  )}
                   className={inputClass}
                 />
                 <p
                   id={`${baseId}-slug-help`}
                   className="mt-1 text-xs text-on-surface-variant"
                 >
-                  URL pública:{" "}
+                  Enlace público:{" "}
                   <span className="font-semibold text-primary">
-                    /store/{watchedSlug || "tu-restaurante"}
+                    {buildStoreDisplayUrl(watchedSlug || "tu-restaurante")}
                   </span>
                 </p>
                 {tenantForm.formState.errors.slug && (
@@ -832,63 +1240,59 @@ export function OnboardingFlow() {
                 )}
               </div>
 
-              <div>
-                <label
-                  htmlFor={`${baseId}-phone`}
-                  className="block text-sm font-semibold text-on-surface mb-1.5"
-                >
-                  Teléfono del restaurante
-                </label>
-                <input
-                  id={`${baseId}-phone`}
-                  type="tel"
-                  autoComplete="tel"
-                  maxLength={20}
-                  placeholder="+51 987 654 321"
-                  {...tenantForm.register("phone")}
-                  className={inputClass}
+              <div className="md:col-span-2 md:max-w-[calc(50%-0.5rem)]">
+                <Controller
+                  control={tenantForm.control}
+                  name="phone"
+                  render={({ field, fieldState }) => (
+                    <PhoneInput
+                      id={`${baseId}-phone`}
+                      label="Teléfono del restaurante"
+                      value={field.value ?? ""}
+                      onChange={field.onChange}
+                      onBlur={field.onBlur}
+                      error={fieldState.error?.message}
+                    />
+                  )}
                 />
               </div>
 
-              <div>
-                <label
-                  htmlFor={`${baseId}-address`}
-                  className="block text-sm font-semibold text-on-surface mb-1.5"
-                >
-                  Dirección física del local
-                </label>
-                <input
-                  id={`${baseId}-address`}
-                  type="text"
-                  autoComplete="street-address"
-                  maxLength={255}
-                  placeholder="Av. Larco 456, Miraflores"
-                  {...tenantForm.register("address")}
-                  className={inputClass}
-                />
-              </div>
-
-              <div>
+              <div className={watchedDeliveryEnabled ? "" : "opacity-60 transition-opacity"}>
                 <label
                   htmlFor={`${baseId}-radius`}
                   className="block text-sm font-semibold text-on-surface mb-1.5"
                 >
-                  Radio máximo de entrega (km)
+                  Radio máximo de entrega (km){" "}
+                  {!watchedDeliveryEnabled && (
+                    <span className="font-normal text-on-surface-variant">
+                      (opcional)
+                    </span>
+                  )}
                 </label>
                 <input
                   id={`${baseId}-radius`}
-                  type="number"
-                  step="0.5"
-                  min={0}
-                  max={100}
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="5.0"
                   aria-invalid={Boolean(
                     tenantForm.formState.errors.deliveryRadiusKm
                   )}
-                  {...tenantForm.register("deliveryRadiusKm", {
-                    setValueAs: optionalNumberTransform,
-                  })}
+                  onKeyDown={(e) =>
+                    handleNumericKeyDown(e, { allowDecimal: true })
+                  }
+                  {...withInputFilter(
+                    tenantForm.register("deliveryRadiusKm", {
+                      setValueAs: optionalNumberTransform,
+                    }),
+                    filterDecimalInput
+                  )}
                   className={`${inputClass} tabular-nums`}
                 />
+                {!watchedDeliveryEnabled && (
+                  <p className="mt-1 text-xs text-on-surface-variant">
+                    Delivery a domicilio está desactivado; este valor es opcional.
+                  </p>
+                )}
                 {tenantForm.formState.errors.deliveryRadiusKm && (
                   <p className="mt-1 text-xs font-semibold text-error">
                     {tenantForm.formState.errors.deliveryRadiusKm.message}
@@ -896,30 +1300,123 @@ export function OnboardingFlow() {
                 )}
               </div>
 
-              <div>
+              <div className={watchedDeliveryEnabled ? "" : "opacity-60 transition-opacity"}>
                 <label
                   htmlFor={`${baseId}-fee`}
                   className="block text-sm font-semibold text-on-surface mb-1.5"
                 >
-                  Tarifa estándar de delivery (S/)
+                  Tarifa base de envío (S/){" "}
+                  {!watchedDeliveryEnabled && (
+                    <span className="font-normal text-on-surface-variant">
+                      (opcional)
+                    </span>
+                  )}
                 </label>
                 <input
                   id={`${baseId}-fee`}
-                  type="number"
-                  step="0.5"
-                  min={0}
-                  max={1000}
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="5.00"
                   aria-invalid={Boolean(
                     tenantForm.formState.errors.defaultDeliveryFee
                   )}
-                  {...tenantForm.register("defaultDeliveryFee", {
-                    setValueAs: optionalNumberTransform,
-                  })}
+                  onKeyDown={(e) =>
+                    handleNumericKeyDown(e, { allowDecimal: true })
+                  }
+                  {...withInputFilter(
+                    tenantForm.register("defaultDeliveryFee", {
+                      setValueAs: optionalNumberTransform,
+                    }),
+                    filterDecimalInput
+                  )}
                   className={`${inputClass} tabular-nums`}
                 />
+                <p className="mt-1 text-xs text-on-surface-variant">
+                  Tarifa base de envío (S/) — el recargo por kilómetro se
+                  calcula automáticamente según la distancia.
+                </p>
                 {tenantForm.formState.errors.defaultDeliveryFee && (
                   <p className="mt-1 text-xs font-semibold text-error">
                     {tenantForm.formState.errors.defaultDeliveryFee.message}
+                  </p>
+                )}
+              </div>
+
+              <div className={watchedDeliveryEnabled ? "" : "opacity-60 transition-opacity"}>
+                <label
+                  htmlFor={`${baseId}-free-delivery-min`}
+                  className="block text-sm font-semibold text-on-surface mb-1.5"
+                >
+                  Monto mínimo para delivery gratis (S/){" "}
+                  <span className="font-normal text-on-surface-variant">
+                    (opcional)
+                  </span>
+                </label>
+                <input
+                  id={`${baseId}-free-delivery-min`}
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="Ej. 60.00"
+                  aria-invalid={Boolean(
+                    tenantForm.formState.errors.freeDeliveryMinSubtotal
+                  )}
+                  onKeyDown={(e) =>
+                    handleNumericKeyDown(e, { allowDecimal: true })
+                  }
+                  {...withInputFilter(
+                    tenantForm.register("freeDeliveryMinSubtotal", {
+                      setValueAs: optionalNumberTransform,
+                    }),
+                    filterDecimalInput
+                  )}
+                  className={`${inputClass} tabular-nums`}
+                />
+                <p className="mt-1 text-xs text-on-surface-variant">
+                  Si el cliente alcanza este monto, su envío a domicilio será
+                  gratis.
+                </p>
+                {tenantForm.formState.errors.freeDeliveryMinSubtotal && (
+                  <p className="mt-1 text-xs font-semibold text-error">
+                    {tenantForm.formState.errors.freeDeliveryMinSubtotal.message}
+                  </p>
+                )}
+              </div>
+
+              <div className={watchedDeliveryEnabled ? "" : "opacity-60 transition-opacity"}>
+                <label
+                  htmlFor={`${baseId}-max-delivery-fee`}
+                  className="block text-sm font-semibold text-on-surface mb-1.5"
+                >
+                  Tarifa máxima de envío (S/){" "}
+                  <span className="font-normal text-on-surface-variant">
+                    (opcional)
+                  </span>
+                </label>
+                <input
+                  id={`${baseId}-max-delivery-fee`}
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="Ej. 12.00"
+                  aria-invalid={Boolean(
+                    tenantForm.formState.errors.maxDeliveryFee
+                  )}
+                  onKeyDown={(e) =>
+                    handleNumericKeyDown(e, { allowDecimal: true })
+                  }
+                  {...withInputFilter(
+                    tenantForm.register("maxDeliveryFee", {
+                      setValueAs: optionalNumberTransform,
+                    }),
+                    filterDecimalInput
+                  )}
+                  className={`${inputClass} tabular-nums`}
+                />
+                <p className="mt-1 text-xs text-on-surface-variant">
+                  Tope máximo a cobrar sin importar la distancia dentro del radio.
+                </p>
+                {tenantForm.formState.errors.maxDeliveryFee && (
+                  <p className="mt-1 text-xs font-semibold text-error">
+                    {tenantForm.formState.errors.maxDeliveryFee.message}
                   </p>
                 )}
               </div>
@@ -969,7 +1466,7 @@ export function OnboardingFlow() {
                   htmlFor={`${baseId}-openingTime`}
                   className="block text-sm font-semibold text-on-surface mb-1.5"
                 >
-                  Hora de apertura (LocalTime)
+                  Hora de apertura
                 </label>
                 <input
                   id={`${baseId}-openingTime`}
@@ -993,7 +1490,7 @@ export function OnboardingFlow() {
                   htmlFor={`${baseId}-closingTime`}
                   className="block text-sm font-semibold text-on-surface mb-1.5"
                 >
-                  Hora de cierre (LocalTime)
+                  Hora de cierre
                 </label>
                 <input
                   id={`${baseId}-closingTime`}
@@ -1017,30 +1514,53 @@ export function OnboardingFlow() {
               </div>
             </div>
 
-            <div className="pt-2 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-bold text-on-surface">
-                  Ubicación geográfica del local (necesaria para calcular cobertura
-                  y ETA)
-                </p>
-                {(watchedLat !== null || watchedLng !== null) && (
-                  <button
-                    type="button"
-                    onClick={() => updateCoords(null, null)}
-                    className="text-xs font-semibold text-on-surface-variant hover:text-error cursor-pointer"
-                  >
-                    Limpiar coordenadas
-                  </button>
-                )}
-              </div>
-
+            <div className="pt-2 space-y-2">
               <MapPicker
                 latitude={watchedLat}
                 longitude={watchedLng}
                 radiusKm={watchedRadius ?? 5}
-                onChange={({ latitude, longitude }) =>
-                  updateCoords(latitude, longitude)
+                addressInputId={`${baseId}-address`}
+                addressValue={watchedAddress ?? ""}
+                onAddressChange={(val) =>
+                  tenantForm.setValue("address", val, {
+                    shouldValidate: true,
+                    shouldDirty: true,
+                  })
                 }
+                onAddressSearch={() => void addressGeocode.syncFromAddressNow()}
+                addressSuggestions={addressGeocode.suggestions}
+                onSelectSuggestion={addressGeocode.selectSuggestion}
+                onClearSuggestions={addressGeocode.clearSuggestions}
+                addressPlaceholder="Dirección física del local (ej. Av. Larco 456, Miraflores)"
+                isSearchingAddress={addressGeocode.isGeocoding}
+                isReverseGeocoding={addressGeocode.isReverseGeocoding}
+                geocodeError={addressGeocode.geocodeError}
+                addressError={tenantForm.formState.errors.address?.message}
+                label="Dirección y ubicación del restaurante (para cobertura y envíos)"
+                headerAction={
+                  watchedLat !== null || watchedLng !== null ? (
+                    <button
+                      type="button"
+                      onClick={() => updateCoords(null, null)}
+                      className="text-xs font-semibold text-on-surface-variant hover:text-error cursor-pointer"
+                    >
+                      Limpiar ubicación
+                    </button>
+                  ) : null
+                }
+                onChange={({ latitude, longitude }, meta) => {
+                  updateCoords(latitude, longitude);
+                  addressGeocode.markManuallyAdjusted();
+                  void addressGeocode.resolveAddressFromCoords(
+                    latitude,
+                    longitude,
+                    {
+                      force:
+                        meta?.source === "click" ||
+                        meta?.source === "geolocation",
+                    }
+                  );
+                }}
               />
               {tenantForm.formState.errors.latitude && (
                 <p className="text-xs font-semibold text-error">
@@ -1048,6 +1568,26 @@ export function OnboardingFlow() {
                 </p>
               )}
             </div>
+
+            <TenantFiscalSection
+              idPrefix={baseId}
+              ruc={watchedRuc}
+              businessName={watchedBusinessName}
+              fiscalAddress={watchedFiscalAddress}
+              allowInvoice={watchedAllowInvoice}
+              onRucChange={(val) =>
+                tenantForm.setValue("ruc", val, { shouldDirty: true })
+              }
+              onBusinessNameChange={(val) =>
+                tenantForm.setValue("businessName", val, { shouldDirty: true })
+              }
+              onFiscalAddressChange={(val) =>
+                tenantForm.setValue("fiscalAddress", val, { shouldDirty: true })
+              }
+              onAllowInvoiceChange={(val) =>
+                tenantForm.setValue("allowInvoice", val, { shouldDirty: true })
+              }
+            />
 
             <div className="flex justify-end pt-3 border-t border-outline-variant/50">
               <Button
@@ -1063,14 +1603,18 @@ export function OnboardingFlow() {
           </form>
         </div>
       )}
+        </div>
+      )}
 
       <SubscriptionCardFormModal
-        open={Boolean(cardModalPlan)}
-        plan={cardModalPlan}
+        open={Boolean(cardModalState)}
+        plan={cardModalState?.plan ?? null}
+        mode={cardModalState?.mode ?? "checkout"}
         publicKey={paymentConfig.publicKey}
         defaultEmail={user.email}
-        onClose={() => setCardModalPlan(null)}
+        onClose={() => setCardModalState(null)}
         onCheckoutSuccess={handleCheckoutCompleted}
+        onTrialSuccess={handleTrialSuccess}
         onFallbackRedirect={handleFallbackRedirect}
         isRedirectPending={startCheckoutMutation.isPending}
       />

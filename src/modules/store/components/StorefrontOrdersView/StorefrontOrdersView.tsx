@@ -15,6 +15,8 @@ import {
   DELIVERY_TYPE_META,
   ORDER_STATUS_META,
 } from "@/lib/order-state-machine";
+import { buildStoreHref } from "@/lib/store-url";
+import { downloadReceiptPdf } from "@/modules/billing/lib/download-receipt-pdf";
 import type { OrderResponse } from "@/schemas/order.schema";
 import { useStoreUi } from "@/stores/store-ui.store";
 import { useCancelOrderMutation } from "../../mutations/use-checkout-mutation";
@@ -36,6 +38,8 @@ export const StorefrontOrdersView: React.FC<StorefrontOrdersViewProps> = ({
 
   const [page, setPage] = useState(0);
   const [detailOrderId, setDetailOrderId] = useState<string | null>(null);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const [cancelOrderTarget, setCancelOrderTarget] =
     useState<OrderResponse | null>(null);
   const [cancelReason, setCancelReason] = useState("");
@@ -123,7 +127,7 @@ export const StorefrontOrdersView: React.FC<StorefrontOrdersViewProps> = ({
               Iniciar sesión en esta tienda
             </Button>
             <Link
-              href={`/store/${encodeURIComponent(slug)}`}
+              href={buildStoreHref(slug)}
               className="inline-flex items-center px-5 py-3 rounded-xl border border-outline-variant text-sm font-bold text-on-surface hover:border-primary"
             >
               Volver al menú
@@ -141,7 +145,7 @@ export const StorefrontOrdersView: React.FC<StorefrontOrdersViewProps> = ({
         className="flex items-center gap-1.5 text-xs font-semibold text-on-surface-variant"
       >
         <Link
-          href={`/store/${encodeURIComponent(slug)}`}
+          href={buildStoreHref(slug)}
           className="hover:text-primary transition-colors"
         >
           {storeName}
@@ -170,7 +174,7 @@ export const StorefrontOrdersView: React.FC<StorefrontOrdersViewProps> = ({
         </div>
 
         <Link
-          href={`/store/${encodeURIComponent(slug)}`}
+          href={buildStoreHref(slug)}
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-outline-variant bg-surface-card text-sm font-bold text-on-surface hover:border-primary hover:text-primary transition-colors"
         >
           <Icon name="restaurant_menu" size={18} />
@@ -214,7 +218,7 @@ export const StorefrontOrdersView: React.FC<StorefrontOrdersViewProps> = ({
             </p>
           </div>
           <Link
-            href={`/store/${encodeURIComponent(slug)}`}
+            href={buildStoreHref(slug)}
             className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-secondary-container text-on-secondary text-sm font-bold hover:bg-secondary-accent transition-colors"
           >
             Explorar menú
@@ -315,7 +319,10 @@ export const StorefrontOrdersView: React.FC<StorefrontOrdersViewProps> = ({
 
                       {canTrack && (
                         <Link
-                          href={`/store/${encodeURIComponent(slug)}/orders/${encodeURIComponent(order.id)}/tracking`}
+                          href={buildStoreHref(
+                            slug,
+                            `/orders/${encodeURIComponent(order.id)}/tracking`
+                          )}
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-primary text-on-primary text-xs font-semibold hover:bg-on-primary-fixed-variant transition-colors min-h-[36px]"
                         >
                           <Icon name="local_shipping" size={16} />
@@ -476,10 +483,38 @@ export const StorefrontOrdersView: React.FC<StorefrontOrdersViewProps> = ({
                   <dd>{orderDetail.deliveryAddress}</dd>
                 </div>
               )}
+              {orderDetail.receiptNumber && (
+                <div>
+                  <dt className="font-bold text-on-surface">
+                    {orderDetail.billingType === "FACTURA" ? "Factura" : "Boleta"}
+                  </dt>
+                  <dd className="tabular-nums font-bold text-primary">
+                    {orderDetail.receiptNumber}
+                  </dd>
+                </div>
+              )}
+              {orderDetail.dni && (
+                <div>
+                  <dt className="font-bold text-on-surface">DNI</dt>
+                  <dd className="tabular-nums">
+                    {orderDetail.dni}
+                    {orderDetail.customerBillingName ? ` · ${orderDetail.customerBillingName}` : ""}
+                  </dd>
+                </div>
+              )}
               {orderDetail.ruc && (
                 <div>
                   <dt className="font-bold text-on-surface">RUC</dt>
-                  <dd className="tabular-nums">{orderDetail.ruc}</dd>
+                  <dd className="tabular-nums">
+                    {orderDetail.ruc}
+                    {orderDetail.businessName ? ` · ${orderDetail.businessName}` : ""}
+                  </dd>
+                </div>
+              )}
+              {orderDetail.fiscalAddress && (
+                <div>
+                  <dt className="font-bold text-on-surface">Dirección fiscal</dt>
+                  <dd>{orderDetail.fiscalAddress}</dd>
                 </div>
               )}
               {orderDetail.deliveryStaffName && (
@@ -496,15 +531,47 @@ export const StorefrontOrdersView: React.FC<StorefrontOrdersViewProps> = ({
               )}
             </dl>
 
+            {pdfError && (
+              <Alert variant="danger">{pdfError}</Alert>
+            )}
+
             <div className="flex flex-wrap justify-end gap-3 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                isLoading={downloadingPdf}
+                icon="picture_as_pdf"
+                onClick={async () => {
+                  setPdfError(null);
+                  setDownloadingPdf(true);
+                  try {
+                    const file = `${orderDetail.receiptNumber || orderDetail.orderNumber}.pdf`;
+                    await downloadReceiptPdf(
+                      `/store/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderDetail.id)}/receipt.pdf`,
+                      file
+                    );
+                  } catch (err) {
+                    setPdfError(getApiErrorMessage(err, "No se pudo descargar el ticket PDF."));
+                  } finally {
+                    setDownloadingPdf(false);
+                  }
+                }}
+              >
+                {orderDetail.receiptNumber
+                  ? `Descargar ${orderDetail.billingType === "FACTURA" ? "Factura" : "Boleta"} PDF`
+                  : "Descargar Nota de Pedido PDF"}
+              </Button>
               {orderDetail.deliveryType === "DELIVERY" && (
                 <Link
-                  href={`/store/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderDetail.id)}/tracking`}
+                  href={buildStoreHref(
+                    slug,
+                    `/orders/${encodeURIComponent(orderDetail.id)}/tracking`
+                  )}
                   onClick={() => setDetailOrderId(null)}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-on-primary text-sm font-bold hover:bg-on-primary-fixed-variant"
                 >
                   <Icon name="local_shipping" size={18} />
-                  <span>Ir al seguimiento GPS</span>
+                  <span>Ir al seguimiento en vivo</span>
                 </Link>
               )}
             </div>

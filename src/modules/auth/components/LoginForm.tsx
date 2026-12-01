@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useId, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -12,6 +13,10 @@ import { Icon } from "@/components/ui/Icon";
 import { loginAction } from "@/lib/auth-actions";
 import { isSafeInternalRedirect } from "@/lib/auth-constants";
 import { getDefaultRoleHomePath } from "@/lib/permissions";
+import {
+  ACTIVE_TENANT_STORAGE_KEY,
+  WORKSPACE_CONFIRMED_KEY,
+} from "@/modules/app/components/SessionTenantProvider";
 import { storeKeys } from "@/modules/store/queries/keys";
 import { loginRequestSchema, type LoginRequest } from "@/schemas/auth.schema";
 
@@ -61,25 +66,48 @@ export function LoginForm({
     const result = await loginAction(data);
 
     if (result.success) {
+      try {
+        if (typeof window !== "undefined") {
+          window.sessionStorage.removeItem(ACTIVE_TENANT_STORAGE_KEY);
+          window.sessionStorage.removeItem(WORKSPACE_CONFIRMED_KEY);
+        }
+      } catch {
+        // Ignore storage errors in restricted browsing modes
+      }
+
       await queryClient.invalidateQueries({ queryKey: storeKeys.me });
+      const hasNextPath =
+        isSafeInternalRedirect(callbackUrl) && callbackUrl !== "/";
+
       let target = "/dashboard";
-      if (isSafeInternalRedirect(callbackUrl) && callbackUrl !== "/") {
+      if (hasNextPath && callbackUrl) {
         target = callbackUrl;
+      } else if (result.staffMemberships.length > 1) {
+        target = "/workspaces";
+      } else if (result.staffMemberships.length === 1) {
+        const membership = result.staffMemberships[0];
+        try {
+          if (typeof window !== "undefined") {
+            window.sessionStorage.setItem(
+              ACTIVE_TENANT_STORAGE_KEY,
+              membership.tenantId
+            );
+            window.sessionStorage.setItem(WORKSPACE_CONFIRMED_KEY, "1");
+          }
+        } catch {
+          // Ignore storage errors in restricted browsing modes
+        }
+        target = getDefaultRoleHomePath(
+          membership.staffRole,
+          result.user.systemRole
+        );
       } else if (
         result.user.systemRole === "SUPERADMIN" &&
         result.staffMemberships.length === 0
       ) {
         target = "/superadmin";
-      } else if (
-        result.user.systemRole === "USER" &&
-        result.staffMemberships.length === 0
-      ) {
+      } else {
         target = "/onboarding";
-      } else if (result.staffMemberships.length === 1) {
-        target = getDefaultRoleHomePath(
-          result.staffMemberships[0].staffRole,
-          result.user.systemRole
-        );
       }
 
       router.push(target);
@@ -102,9 +130,13 @@ export function LoginForm({
   return (
     <div className="bg-surface-card rounded-2xl border border-outline-variant/70 shadow-level-2 p-6 sm:p-8 space-y-6">
       <div className="text-center space-y-2">
-        <div className="mx-auto w-12 h-12 rounded-2xl bg-primary text-on-primary flex items-center justify-center shadow-level-1">
-          <Icon name="restaurant" size={26} />
-        </div>
+        <Image
+          src="/images/nexofood-logo.png"
+          alt="Logo de NexoFood"
+          width={52}
+          height={52}
+          className="mx-auto w-13 h-13 rounded-2xl shadow-level-1 object-contain"
+        />
         <h1 className="text-2xl font-extrabold text-on-surface tracking-tight">
           Inicia sesión en NexoFood
         </h1>
@@ -241,7 +273,7 @@ export function LoginForm({
         </Button>
       </form>
 
-      <div className="space-y-3 pt-2 border-t border-outline-variant/50 text-center text-sm">
+      <div className="pt-2 border-t border-outline-variant/50 text-center text-sm">
         <p className="text-on-surface-variant">
           ¿Aún no tienes cuenta?{" "}
           <Link
@@ -249,15 +281,6 @@ export function LoginForm({
             className="text-primary font-bold hover:underline"
           >
             Regístrate gratis
-          </Link>
-        </p>
-        <p className="text-xs text-on-surface-variant">
-          ¿Quieres pedir comida?{" "}
-          <Link
-            href="/store"
-            className="text-primary font-semibold hover:underline"
-          >
-            Ir al storefront
           </Link>
         </p>
       </div>

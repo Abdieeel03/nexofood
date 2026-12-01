@@ -14,6 +14,12 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import { formatCurrencyPEN, formatDate } from "@/lib/format";
+import {
+  filterDecimalInput,
+  filterIntegerInput,
+  handleNumericKeyDown,
+  withInputFilter,
+} from "@/lib/input-filters";
 import { canAccessGlobalAdmin } from "@/lib/permissions";
 import { useSessionTenant } from "@/modules/app/components/SessionTenantProvider";
 import { cleanPayload } from "@/schemas/common.schema";
@@ -63,6 +69,7 @@ export function AdminPlansView() {
       name: "",
       price: 59.9,
       billingCycleDays: 30,
+      trialDays: 0,
       maxProducts: 50,
       isActive: true,
     },
@@ -76,6 +83,7 @@ export function AdminPlansView() {
       name: "",
       price: 59.9,
       billingCycleDays: 30,
+      trialDays: 0,
       maxProducts: 50,
       isActive: true,
     });
@@ -99,6 +107,7 @@ export function AdminPlansView() {
         name: detail.name,
         price: detail.price,
         billingCycleDays: detail.billingCycleDays,
+        trialDays: detail.trialDays ?? 0,
         maxProducts: detail.maxProducts,
         isActive: detail.isActive,
       });
@@ -117,6 +126,7 @@ export function AdminPlansView() {
         name: values.name.trim(),
         price: values.price,
         billingCycleDays: values.billingCycleDays,
+        trialDays: Number.isFinite(values.trialDays) ? values.trialDays : 0,
         maxProducts: unlimitedProducts ? null : (values.maxProducts ?? null),
         isActive: values.isActive ?? true,
       });
@@ -190,7 +200,8 @@ export function AdminPlansView() {
     return (
       <div className="max-w-2xl space-y-4">
         <Alert variant="danger" title="Acceso denegado">
-          Esta sección es exclusiva para administradores globales (SUPERADMIN).
+          Esta sección es exclusiva para administradores generales de la
+          plataforma.
         </Alert>
         <Link
           href="/dashboard"
@@ -227,6 +238,18 @@ export function AdminPlansView() {
       render: (row) => (
         <span className="tabular-nums">{row.billingCycleDays} días</span>
       ),
+    },
+    {
+      key: "trialDays",
+      header: "Prueba gratis",
+      render: (row) =>
+        row.trialDays > 0 ? (
+          <Badge variant="info" size="sm">
+            {row.trialDays} días
+          </Badge>
+        ) : (
+          <span className="text-xs text-on-surface-variant">Sin prueba</span>
+        ),
     },
     {
       key: "maxProducts",
@@ -299,7 +322,7 @@ export function AdminPlansView() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-on-surface tracking-tight">
-            Planes SaaS
+            Planes de suscripción
           </h1>
           <p className="text-sm text-on-surface-variant mt-1">
             Crea, actualiza y administra la disponibilidad comercial de los
@@ -327,18 +350,18 @@ export function AdminPlansView() {
         <Alert variant="danger">
           {getApiErrorMessage(
             plansQuery.error,
-            "No pudimos cargar los planes SaaS."
+            "No pudimos cargar los planes de suscripción."
           )}
         </Alert>
       ) : (
         <DataTable
-          caption="Listado completo de planes de suscripción SaaS"
+          caption="Listado completo de planes de suscripción"
           columns={columns}
           data={plansQuery.data ?? []}
           keyExtractor={(row) => row.id}
           isLoading={plansQuery.isLoading}
           emptyTitle="Sin planes configurados"
-          emptyDescription="Crea el primer plan SaaS para habilitar suscripciones y onboarding."
+          emptyDescription="Crea el primer plan para habilitar suscripciones y registro de restaurantes."
           emptyIcon="workspace_premium"
         />
       )}
@@ -350,7 +373,7 @@ export function AdminPlansView() {
           if (!savePlanMutation.isPending) setFormOpen(false);
         }}
         title={
-          editingPlanId ? "Editar plan de suscripción" : "Nuevo plan SaaS"
+          editingPlanId ? "Editar plan de suscripción" : "Nuevo plan de suscripción"
         }
         description="Define la tarifa en PEN, duración del ciclo y límite máximo de productos."
         size="md"
@@ -411,13 +434,16 @@ export function AdminPlansView() {
                 </label>
                 <input
                   id={`${baseId}-plan-price`}
-                  type="number"
-                  step="0.01"
-                  min={0}
-                  max={999999.99}
+                  type="text"
+                  inputMode="decimal"
                   required
+                  placeholder="0.00"
                   aria-invalid={Boolean(form.formState.errors.price)}
-                  {...form.register("price", { valueAsNumber: true })}
+                  onKeyDown={(e) => handleNumericKeyDown(e, { allowDecimal: true })}
+                  {...withInputFilter(
+                    form.register("price", { valueAsNumber: true }),
+                    filterDecimalInput
+                  )}
                   className={`${inputClass} tabular-nums`}
                 />
                 {form.formState.errors.price && (
@@ -436,15 +462,18 @@ export function AdminPlansView() {
                 </label>
                 <input
                   id={`${baseId}-plan-days`}
-                  type="number"
-                  step={1}
-                  min={1}
-                  max={3650}
+                  type="text"
+                  inputMode="numeric"
                   required
+                  placeholder="30"
                   aria-invalid={Boolean(form.formState.errors.billingCycleDays)}
-                  {...form.register("billingCycleDays", {
-                    valueAsNumber: true,
-                  })}
+                  onKeyDown={(e) => handleNumericKeyDown(e)}
+                  {...withInputFilter(
+                    form.register("billingCycleDays", {
+                      valueAsNumber: true,
+                    }),
+                    filterIntegerInput
+                  )}
                   className={`${inputClass} tabular-nums`}
                 />
                 {form.formState.errors.billingCycleDays && (
@@ -453,6 +482,39 @@ export function AdminPlansView() {
                   </p>
                 )}
               </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor={`${baseId}-plan-trialDays`}
+                className="block text-sm font-semibold text-on-surface mb-1"
+              >
+                Días de prueba gratuita
+              </label>
+              <span className="block text-xs text-on-surface-variant mb-1.5">
+                0 = sin prueba gratuita. Máximo 365 días (requiere tarjeta sin cobro inmediato).
+              </span>
+              <input
+                id={`${baseId}-plan-trialDays`}
+                type="text"
+                inputMode="numeric"
+                placeholder="0"
+                aria-invalid={Boolean(form.formState.errors.trialDays)}
+                onKeyDown={(e) => handleNumericKeyDown(e)}
+                {...withInputFilter(
+                  form.register("trialDays", {
+                    setValueAs: (v) =>
+                      v === "" || v === null || v === undefined ? 0 : Number(v),
+                  }),
+                  filterIntegerInput
+                )}
+                className={`${inputClass} tabular-nums`}
+              />
+              {form.formState.errors.trialDays && (
+                <p className="mt-1 text-xs font-semibold text-error">
+                  {form.formState.errors.trialDays.message}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -489,17 +551,20 @@ export function AdminPlansView() {
               {!unlimitedProducts && (
                 <input
                   id={`${baseId}-plan-maxProducts`}
-                  type="number"
-                  step={1}
-                  min={1}
-                  max={1000000}
+                  type="text"
+                  inputMode="numeric"
+                  placeholder="50"
                   aria-invalid={Boolean(form.formState.errors.maxProducts)}
-                  {...form.register("maxProducts", {
-                    setValueAs: (v) =>
-                      v === "" || v === null || v === undefined
-                        ? null
-                        : Number(v),
-                  })}
+                  onKeyDown={(e) => handleNumericKeyDown(e)}
+                  {...withInputFilter(
+                    form.register("maxProducts", {
+                      setValueAs: (v) =>
+                        v === "" || v === null || v === undefined
+                          ? null
+                          : Number(v),
+                    }),
+                    filterIntegerInput
+                  )}
                   className={`${inputClass} tabular-nums`}
                 />
               )}
@@ -554,7 +619,7 @@ export function AdminPlansView() {
           if (!toggleStatusMutation.isPending) setStatusTarget(null);
         }}
         title={
-          statusTarget?.isActive ? "Desactivar plan SaaS" : "Activar plan SaaS"
+          statusTarget?.isActive ? "Desactivar plan" : "Activar plan"
         }
         description="Controla si el plan aparece disponible para nuevas contrataciones."
         size="sm"

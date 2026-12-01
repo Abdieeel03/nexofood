@@ -7,6 +7,7 @@ import { Footer } from "../Footer";
 import { Header } from "../Header";
 import { ProductDetailDialog } from "../ProductDetailDialog";
 import { StoreAuthDialog } from "../StoreAuthDialog";
+import { StoreShareDialog } from "../StoreShareDialog";
 
 interface StoreShellProps {
   children: React.ReactNode;
@@ -29,6 +30,7 @@ export const StoreShell: React.FC<StoreShellProps> = ({ children }) => {
       <CheckoutModal />
       <StoreAuthDialog />
       <ProductDetailDialog />
+      <StoreShareDialog />
     </div>
   );
 };

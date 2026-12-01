@@ -20,17 +20,46 @@ function pruneExpiredCache(now: number): void {
   }
 }
 
+export function extractForwardedIpHeaders(
+  source?: Headers | Record<string, string | undefined> | null
+): Record<string, string> {
+  if (!source) return {};
+  const getHeader = (name: string): string | undefined => {
+    if (typeof (source as Headers).get === "function") {
+      return (source as Headers).get(name) ?? undefined;
+    }
+    const rec = source as Record<string, string | undefined>;
+    return rec[name] ?? rec[name.toLowerCase()] ?? undefined;
+  };
+
+  const headers: Record<string, string> = {};
+  const cfConnectingIp = getHeader("cf-connecting-ip");
+  if (cfConnectingIp) headers["CF-Connecting-IP"] = cfConnectingIp;
+
+  const xForwardedFor = getHeader("x-forwarded-for");
+  if (xForwardedFor) headers["X-Forwarded-For"] = xForwardedFor;
+
+  const xRealIp = getHeader("x-real-ip");
+  if (xRealIp) headers["X-Real-IP"] = xRealIp;
+
+  const xRequestId = getHeader("x-request-id");
+  if (xRequestId) headers["X-Request-Id"] = xRequestId;
+
+  return headers;
+}
+
 /**
  * Ejecuta la renovación de tokens contra `POST /auth/refresh` usando
  * deduplicación en vuelo (`inFlightRefreshes`) + caché breve de 5 segundos
  * indexada por el `refreshToken` entrante.
  *
- * Previene la revocación total de sesiones por detección de reuso cuando
- * múltiples peticiones concurrentes (RSC, BFF o navegación) intentan
- * rotar simultáneamente el mismo refresh token.
+ * Reenvía encabezados de IP cliente (`CF-Connecting-IP`, `X-Forwarded-For`, `X-Real-IP`)
+ * para que el rate limiter de Spring Boot (Bucket4j) no asigne todas las peticiones
+ * del servidor BFF a una sola cubeta compartida.
  */
 export async function refreshTokensSingleFlight(
-  refreshToken: string
+  refreshToken: string,
+  clientHeaders?: Headers | Record<string, string | undefined>
 ): Promise<AuthResponse> {
   const now = Date.now();
   pruneExpiredCache(now);
@@ -45,12 +74,15 @@ export async function refreshTokensSingleFlight(
     return existingPromise;
   }
 
+  const forwardHeaders = extractForwardedIpHeaders(clientHeaders);
+
   const refreshPromise = (async (): Promise<AuthResponse> => {
     const response = await fetch(`${SERVER_API_BASE_URL}/auth/refresh`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
+        ...forwardHeaders,
       },
       body: JSON.stringify({ refreshToken }),
       cache: "no-store",

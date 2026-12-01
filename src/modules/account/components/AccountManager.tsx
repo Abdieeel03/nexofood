@@ -2,7 +2,7 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm, useWatch, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
@@ -12,12 +12,20 @@ import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
 import { MapPicker } from "@/components/ui/MapPicker";
+import { PhoneInput } from "@/components/ui/PhoneInput";
+import { useAddressGeocode } from "@/hooks/use-address-geocode";
 import {
   apiClient,
   getApiErrorMessage,
   isApiError,
 } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
+import {
+  filterPersonNameInput,
+  withInputFilter,
+} from "@/lib/input-filters";
+import { scrollToFeedbackTop } from "@/lib/scroll-to-top";
+import { buildStoreHref } from "@/lib/store-url";
 import {
   changePasswordFormSchema,
   customerAddressRequestSchema,
@@ -149,6 +157,7 @@ export function AccountManager({
         type: "success",
         message: "Tus datos personales fueron actualizados correctamente.",
       });
+      scrollToFeedbackTop();
       await queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
       await onProfileUpdated?.();
     },
@@ -157,6 +166,7 @@ export function AccountManager({
         type: "danger",
         message: getApiErrorMessage(err, "No se pudo actualizar tu perfil."),
       });
+      scrollToFeedbackTop();
     },
   });
 
@@ -190,6 +200,7 @@ export function AccountManager({
       setPasswordError(
         getApiErrorMessage(err, "No se pudo cambiar la contraseña.")
       );
+      scrollToFeedbackTop();
     },
   });
 
@@ -230,6 +241,37 @@ export function AccountManager({
   const addressLng = useWatch({
     control: addressForm.control,
     name: "longitude",
+  });
+  const watchedAddressLine = useWatch({
+    control: addressForm.control,
+    name: "addressLine",
+  });
+  const addressGeocode = useAddressGeocode({
+    address: watchedAddressLine,
+    hasInitialCoords: Boolean(
+      editingAddress &&
+        typeof editingAddress.latitude === "number" &&
+        typeof editingAddress.longitude === "number"
+    ),
+    initialAddress: editingAddress?.addressLine ?? "",
+    resetKey: addressDialogOpen ? (editingAddress?.id ?? "new") : "closed",
+    enabled: addressDialogOpen,
+    onResolved: ({ latitude, longitude }) => {
+      addressForm.setValue("latitude", latitude, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+      addressForm.setValue("longitude", longitude, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+    },
+    onAddressTextResolved: (displayName) => {
+      addressForm.setValue("addressLine", displayName, {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
+    },
   });
 
   const openCreateAddress = () => {
@@ -298,6 +340,7 @@ export function AccountManager({
           ? "Dirección actualizada exitosamente."
           : "Dirección agregada exitosamente.",
       });
+      scrollToFeedbackTop();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["users", "me", "addresses"] }),
         queryClient.invalidateQueries({ queryKey: ["auth", "me"] }),
@@ -309,6 +352,7 @@ export function AccountManager({
         type: "danger",
         message: getApiErrorMessage(err, "No se pudo guardar la dirección."),
       });
+      scrollToFeedbackTop();
     },
   });
 
@@ -323,6 +367,7 @@ export function AccountManager({
         type: "success",
         message: "Dirección eliminada de tu libreta.",
       });
+      scrollToFeedbackTop();
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["users", "me", "addresses"] }),
         queryClient.invalidateQueries({ queryKey: ["auth", "me"] }),
@@ -335,6 +380,7 @@ export function AccountManager({
         message: getApiErrorMessage(err, "No se pudo eliminar la dirección."),
       });
       setAddressToDelete(null);
+      scrollToFeedbackTop();
     },
   });
 
@@ -388,7 +434,7 @@ export function AccountManager({
       isApiError(profileQuery.error) && profileQuery.error.status === 401;
 
     if (isUnauthorized && context === "store") {
-      const storeReturn = slug ? `/store/${encodeURIComponent(slug)}` : "/store";
+      const storeReturn = slug ? buildStoreHref(slug) : "/";
       return (
         <div className="max-w-xl mx-auto rounded-2xl border border-outline-variant bg-surface-card p-8 text-center shadow-level-1 space-y-4">
           <div className="mx-auto w-14 h-14 rounded-2xl bg-mint-subtle text-primary flex items-center justify-center">
@@ -404,9 +450,7 @@ export function AccountManager({
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <Link
               href={`/?callbackUrl=${encodeURIComponent(
-                slug
-                  ? `/store/${encodeURIComponent(slug)}/account`
-                  : "/store/account"
+                slug ? buildStoreHref(slug, "/account") : "/account"
               )}`}
               className="inline-flex items-center justify-center gap-2 rounded-xl bg-secondary-container px-5 py-2.5 text-sm font-semibold text-on-secondary shadow-xs hover:bg-secondary-accent transition-colors"
             >
@@ -417,7 +461,7 @@ export function AccountManager({
               href={storeReturn}
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-outline-variant px-5 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-container-low transition-colors"
             >
-              <span>{slug ? "Volver al restaurante" : "Ir al Storefront"}</span>
+              <span>{slug ? "Volver al restaurante" : "Ir al inicio"}</span>
             </Link>
           </div>
         </div>
@@ -523,6 +567,7 @@ export function AccountManager({
           {profileFeedback && (
             <Alert
               variant={profileFeedback.type}
+              autoScroll
               onDismiss={() => setProfileFeedback(null)}
             >
               {profileFeedback.message}
@@ -530,10 +575,20 @@ export function AccountManager({
           )}
 
           <form
-            onSubmit={profileForm.handleSubmit((data) => {
-              setProfileFeedback(null);
-              updateProfileMutation.mutate(data);
-            })}
+            onSubmit={profileForm.handleSubmit(
+              (data) => {
+                setProfileFeedback(null);
+                updateProfileMutation.mutate(data);
+              },
+              () => {
+                setProfileFeedback({
+                  type: "danger",
+                  message:
+                    "Revisa los campos marcados en rojo antes de guardar tus datos.",
+                });
+                scrollToFeedbackTop();
+              }
+            )}
             noValidate
             className="space-y-5 max-w-xl"
           >
@@ -576,7 +631,10 @@ export function AccountManager({
                     ? `${baseId}-fullName-error`
                     : undefined
                 }
-                {...profileForm.register("fullName")}
+                {...withInputFilter(
+                  profileForm.register("fullName"),
+                  filterPersonNameInput
+                )}
                 className={inputClass}
               />
               {profileForm.formState.errors.fullName && (
@@ -597,20 +655,21 @@ export function AccountManager({
               >
                 Teléfono de contacto
               </label>
-              <input
-                id={`${baseId}-phone`}
-                type="tel"
-                autoComplete="tel"
-                maxLength={20}
-                placeholder="+51 999 888 777"
-                aria-invalid={Boolean(profileForm.formState.errors.phone)}
-                aria-describedby={
-                  profileForm.formState.errors.phone
-                    ? `${baseId}-phone-error`
-                    : `${baseId}-phone-help`
-                }
-                {...profileForm.register("phone")}
-                className={inputClass}
+              <Controller
+                control={profileForm.control}
+                name="phone"
+                render={({ field, fieldState }) => (
+                  <PhoneInput
+                    id={`${baseId}-phone`}
+                    name={field.name}
+                    value={field.value ?? ""}
+                    onChange={field.onChange}
+                    onBlur={field.onBlur}
+                    placeholder="999888777"
+                    error={fieldState.error?.message}
+                    aria-describedby={`${baseId}-phone-help`}
+                  />
+                )}
               />
               <p
                 id={`${baseId}-phone-help`}
@@ -618,15 +677,6 @@ export function AccountManager({
               >
                 Déjalo vacío si deseas borrar tu teléfono guardado.
               </p>
-              {profileForm.formState.errors.phone && (
-                <p
-                  id={`${baseId}-phone-error`}
-                  className="mt-1 flex items-center gap-1 text-xs font-semibold text-error"
-                >
-                  <Icon name="error" size={14} />
-                  <span>{profileForm.formState.errors.phone.message}</span>
-                </p>
-              )}
             </div>
 
             <div className="pt-1">
@@ -665,6 +715,7 @@ export function AccountManager({
             {passwordError && (
               <Alert
                 variant="danger"
+                autoScroll
                 onDismiss={() => setPasswordError(null)}
               >
                 {passwordError}
@@ -672,10 +723,18 @@ export function AccountManager({
             )}
 
             <form
-              onSubmit={passwordForm.handleSubmit((data) => {
-                setPasswordError(null);
-                changePasswordMutation.mutate(data);
-              })}
+              onSubmit={passwordForm.handleSubmit(
+                (data) => {
+                  setPasswordError(null);
+                  changePasswordMutation.mutate(data);
+                },
+                () => {
+                  setPasswordError(
+                    "Revisa los campos marcados en rojo antes de actualizar tu contraseña."
+                  );
+                  scrollToFeedbackTop();
+                }
+              )}
               noValidate
               className="space-y-4 max-w-xl"
             >
@@ -875,7 +934,7 @@ export function AccountManager({
                 <p className="text-sm text-on-surface-variant mt-1 max-w-2xl">
                   Desactiva tu cuenta de NexoFood de forma permanente y revoca
                   de inmediato todos tus tokens de acceso en backoffice y
-                  storefront.
+                  tienda en línea.
                 </p>
               </div>
               <Button
@@ -927,6 +986,7 @@ export function AccountManager({
           {addressFeedback && (
             <Alert
               variant={addressFeedback.type}
+              autoScroll
               onDismiss={() => setAddressFeedback(null)}
             >
               {addressFeedback.message}
@@ -1048,15 +1108,26 @@ export function AccountManager({
       >
         <form
           id={`${baseId}-address-form`}
-          onSubmit={addressForm.handleSubmit((data) => {
-            setAddressFeedback(null);
-            saveAddressMutation.mutate(data);
-          })}
+          onSubmit={addressForm.handleSubmit(
+            (data) => {
+              setAddressFeedback(null);
+              saveAddressMutation.mutate(data);
+            },
+            () => {
+              setAddressFeedback({
+                type: "danger",
+                message:
+                  "Revisa los campos marcados en rojo antes de guardar la dirección.",
+              });
+            }
+          )}
           noValidate
           className="space-y-4"
         >
           {addressFeedback && addressFeedback.type === "danger" && (
-            <Alert variant="danger">{addressFeedback.message}</Alert>
+            <Alert variant="danger" autoScroll>
+              {addressFeedback.message}
+            </Alert>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -1106,45 +1177,30 @@ export function AccountManager({
             </div>
           </div>
 
-          <div>
-            <label
-              htmlFor={`${baseId}-addr-line`}
-              className="block text-sm font-semibold text-on-surface mb-1"
-            >
-              Dirección completa <span aria-hidden="true">*</span>
-            </label>
-            <textarea
-              id={`${baseId}-addr-line`}
-              rows={2}
-              required
-              maxLength={255}
-              autoComplete="street-address"
-              placeholder="Av. Las Palmeras 123, Los Olivos"
-              aria-invalid={Boolean(addressForm.formState.errors.addressLine)}
-              aria-describedby={
-                addressForm.formState.errors.addressLine
-                  ? `${baseId}-addr-line-error`
-                  : undefined
-              }
-              {...addressForm.register("addressLine")}
-              className={inputClass}
-            />
-            {addressForm.formState.errors.addressLine && (
-              <p
-                id={`${baseId}-addr-line-error`}
-                className="mt-1 flex items-center gap-1 text-xs font-semibold text-error"
-              >
-                <Icon name="error" size={14} />
-                <span>{addressForm.formState.errors.addressLine.message}</span>
-              </p>
-            )}
-          </div>
-
           <MapPicker
             latitude={addressLat}
             longitude={addressLng}
-            heightClassName="h-64"
-            onChange={({ latitude, longitude }) => {
+            addressInputId={`${baseId}-addr-line`}
+            addressRequired
+            addressValue={watchedAddressLine ?? ""}
+            onAddressChange={(val) =>
+              addressForm.setValue("addressLine", val, {
+                shouldValidate: true,
+                shouldDirty: true,
+              })
+            }
+            onAddressSearch={() => void addressGeocode.syncFromAddressNow()}
+            addressSuggestions={addressGeocode.suggestions}
+            onSelectSuggestion={addressGeocode.selectSuggestion}
+            onClearSuggestions={addressGeocode.clearSuggestions}
+            addressPlaceholder="Ej. Av. Las Palmeras 123, Los Olivos"
+            isSearchingAddress={addressGeocode.isGeocoding}
+            isReverseGeocoding={addressGeocode.isReverseGeocoding}
+            geocodeError={addressGeocode.geocodeError}
+            addressError={addressForm.formState.errors.addressLine?.message}
+            label="Dirección y ubicación en el mapa"
+            heightClassName="h-72 sm:h-80"
+            onChange={({ latitude, longitude }, meta) => {
               addressForm.setValue("latitude", latitude, {
                 shouldValidate: true,
                 shouldDirty: true,
@@ -1153,6 +1209,15 @@ export function AccountManager({
                 shouldValidate: true,
                 shouldDirty: true,
               });
+              addressGeocode.markManuallyAdjusted();
+              void addressGeocode.resolveAddressFromCoords(
+                latitude,
+                longitude,
+                {
+                  force:
+                    meta?.source === "click" || meta?.source === "geolocation",
+                }
+              );
             }}
           />
 
@@ -1265,7 +1330,9 @@ export function AccountManager({
       >
         <div className="space-y-4">
           {deleteAccountError && (
-            <Alert variant="danger">{deleteAccountError}</Alert>
+            <Alert variant="danger" autoScroll>
+              {deleteAccountError}
+            </Alert>
           )}
           <Alert variant="warning">
             Esta acción desactiva tu usuario y revoca de inmediato tus sesiones

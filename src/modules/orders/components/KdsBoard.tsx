@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
@@ -8,8 +8,10 @@ import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { getApiErrorMessage } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
+import { playOrderSound } from "@/lib/notification-sound";
 import {
   DELIVERY_TYPE_META,
+  formatTableLabel,
   ORDER_STATUS_META,
 } from "@/lib/order-state-machine";
 import { canViewKds, canViewOrders } from "@/lib/permissions";
@@ -59,6 +61,7 @@ function KitchenTicketCard({
   const isCritical = elapsedMin >= 25;
   const isDelayed = elapsedMin >= 15 && !isCritical;
   const deliveryMeta = DELIVERY_TYPE_META[order.deliveryType];
+  const tableLabel = formatTableLabel(order.tableNumber);
   const isPending = order.status === "PENDIENTE";
   const targetStatus: KitchenTargetStatus = isPending
     ? "EN_PREPARACION"
@@ -66,7 +69,7 @@ function KitchenTicketCard({
 
   return (
     <article
-      className={`flex flex-col justify-between rounded-2xl border bg-surface-card p-5 shadow-level-1 ${
+      className={`overflow-hidden flex flex-col justify-between rounded-2xl border bg-surface-card p-5 shadow-level-1 ${
         isCritical
           ? "border-error/60 ring-1 ring-error/20"
           : isDelayed
@@ -76,9 +79,9 @@ function KitchenTicketCard({
               : "border-outline-variant"
       }`}
     >
-      <div className="space-y-4">
-        <div className="flex items-start justify-between gap-3 border-b border-outline-variant/50 pb-3">
-          <div>
+      <div className="space-y-4 min-w-0">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-outline-variant/50 pb-3">
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-md bg-inverse-surface px-1.5 text-xs font-extrabold text-inverse-on-surface tabular-nums">
                 #{queuePosition}
@@ -104,6 +107,11 @@ function KitchenTicketCard({
               <Badge variant={deliveryMeta.variant} size="sm">
                 {deliveryMeta.label}
               </Badge>
+              {tableLabel && (
+                <Badge variant="success" size="sm">
+                  {tableLabel}
+                </Badge>
+              )}
             </div>
             <Badge
               variant={
@@ -214,6 +222,31 @@ export function KdsBoard({
   const canOperate = canViewKds(activeRole, systemRole);
   const showOrdersBackLink = canViewOrders(activeRole, systemRole);
 
+  const prevPendingIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!kdsQuery.data) return;
+    const currentIds = new Set(
+      kdsQuery.data
+        .filter((o) => o.status === "PENDIENTE")
+        .map((o) => o.id)
+    );
+
+    if (prevPendingIdsRef.current !== null) {
+      let hasNewPending = false;
+      for (const id of currentIds) {
+        if (!prevPendingIdsRef.current.has(id)) {
+          hasNewPending = true;
+          break;
+        }
+      }
+      if (hasNewPending) {
+        playOrderSound();
+      }
+    }
+
+    prevPendingIdsRef.current = currentIds;
+  }, [kdsQuery.data]);
+
   const handleTransition = (
     orderId: string,
     targetStatus: KitchenTargetStatus
@@ -243,15 +276,15 @@ export function KdsBoard({
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl md:text-3xl font-extrabold tracking-tight text-on-surface">
-            Pantalla de Cocina (KDS)
+            Pantalla de Cocina
           </h1>
           <p className="mt-1 text-sm text-on-surface-variant flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span>Cola operativa FIFO · {tenantName}</span>
+            <span>Comandas por orden de llegada · {tenantName}</span>
             {kdsQuery.dataUpdatedAt > 0 && (
               <span className="inline-flex items-center gap-1 text-xs text-outline tabular-nums">
                 <Icon name="sync" size={14} />
                 <span>
-                  Última sincronización:{" "}
+                  Última actualización:{" "}
                   {formatDateTime(new Date(kdsQuery.dataUpdatedAt))} (
                   {formatRelativeTimestamp(kdsQuery.dataUpdatedAt, nowMs)})
                 </span>
@@ -260,7 +293,7 @@ export function KdsBoard({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
           <Badge variant="warning" size="md" dot>
             {pendingOrders.length} por iniciar
           </Badge>
@@ -271,7 +304,7 @@ export function KdsBoard({
           {showOrdersBackLink && (
             <Link
               href="/orders"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-outline-variant bg-surface-card px-3 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container-low"
+              className="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 rounded-xl border border-outline-variant bg-surface-card px-3 py-2 text-xs font-semibold text-on-surface hover:bg-surface-container-low"
             >
               <Icon name="arrow_back" size={16} />
               <span>Volver a Pedidos</span>
@@ -282,6 +315,7 @@ export function KdsBoard({
             type="button"
             variant="outline"
             size="sm"
+            className="w-full sm:w-auto"
             isLoading={kdsQuery.isFetching}
             onClick={() => kdsQuery.refetch()}
             icon="refresh"
@@ -293,6 +327,7 @@ export function KdsBoard({
       </header>
 
       <div
+        id="kds-tabs"
         role="tablist"
         aria-label="Filtrar comandas de cocina"
         className="flex flex-wrap items-center gap-2"
@@ -396,7 +431,11 @@ export function KdsBoard({
       ) : (
         <div className="space-y-8">
           {showPendingGroup && (
-            <section aria-label="Pedidos por iniciar" className="space-y-3">
+            <section
+              id="kds-pending-section"
+              aria-label="Pedidos por iniciar"
+              className="space-y-3"
+            >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Icon
@@ -405,7 +444,7 @@ export function KdsBoard({
                     className="text-primary"
                   />
                   <h2 className="text-base font-extrabold text-on-surface">
-                    Por iniciar (Pendientes confirmados)
+                    Por iniciar (Pedidos confirmados)
                   </h2>
                   <Badge variant="warning" size="sm">
                     {pendingOrders.length}
@@ -437,7 +476,11 @@ export function KdsBoard({
           )}
 
           {showPreparingGroup && (
-            <section aria-label="Pedidos en preparación" className="space-y-3">
+            <section
+              id="kds-preparing-section"
+              aria-label="Pedidos en preparación"
+              className="space-y-3"
+            >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Icon name="skillet" size={20} className="text-secondary" />

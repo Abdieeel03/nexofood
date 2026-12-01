@@ -1,8 +1,10 @@
 import React from "react";
 import Link from "next/link";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { apiServer, ApiError } from "@/lib/api-server";
 import { getAccessToken, getRefreshToken } from "@/lib/auth-cookies";
+import { extractErrorStatus } from "@/lib/error-messages";
 import {
   userProfileResponseSchema,
   type UserProfileResponse,
@@ -13,7 +15,7 @@ import {
 } from "@/schemas/tenant.schema";
 import { SessionTenantProvider } from "@/modules/app/components/SessionTenantProvider";
 import { AppShell } from "@/modules/app/components/AppShell";
-import { Alert } from "@/components/ui/Alert";
+import { ErrorStateView } from "@/components/ui/ErrorStateView";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +24,9 @@ export default async function SaaSLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const headersList = await headers();
+  const currentPath = headersList.get("x-nexofood-pathname") || "/dashboard";
+
   const [accessToken, refreshToken] = await Promise.all([
     getAccessToken(),
     getRefreshToken(),
@@ -29,7 +34,7 @@ export default async function SaaSLayout({
 
   if (!accessToken) {
     if (refreshToken) {
-      redirect("/api/auth/refresh?next=/dashboard");
+      redirect(`/api/auth/refresh?next=${encodeURIComponent(currentPath)}`);
     }
     redirect("/");
   }
@@ -37,7 +42,7 @@ export default async function SaaSLayout({
   let initialUser: UserProfileResponse | null = null;
   let initialTenant: TenantResponse | null = null;
   let redirectTarget: string | null = null;
-  let fatalError: string | null = null;
+  let fatalStatus: number | null = null;
 
   try {
     initialUser = await apiServer.get<UserProfileResponse>("/auth/me", {
@@ -46,13 +51,10 @@ export default async function SaaSLayout({
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
       redirectTarget = refreshToken
-        ? "/api/auth/refresh?next=/dashboard"
+        ? `/api/auth/refresh?next=${encodeURIComponent(currentPath)}`
         : "/?session_expired=true";
     } else {
-      fatalError =
-        error instanceof Error
-          ? error.message
-          : "No se pudo verificar tu sesión en el servidor de NexoFood.";
+      fatalStatus = extractErrorStatus(error) ?? 500;
     }
   }
 
@@ -60,31 +62,24 @@ export default async function SaaSLayout({
     redirect(redirectTarget);
   }
 
-  if (fatalError || !initialUser) {
+  if (fatalStatus !== null || !initialUser) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-surface p-6">
-        <div className="w-full max-w-lg rounded-2xl border border-outline-variant bg-surface-card p-6 shadow-level-2 space-y-4">
-          <Alert variant="danger" title="Error de conexión con NexoFood">
-            {fatalError ??
-              "No fue posible cargar tu perfil de usuario en este momento."}
-          </Alert>
-          <div className="flex flex-wrap gap-3">
-            <Link
-              href="/dashboard"
-              className="inline-flex items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-on-primary hover:bg-on-primary-fixed-variant"
-            >
-              Reintentar
-            </Link>
-            <Link
-              href="/"
-              className="inline-flex items-center justify-center rounded-xl border border-outline-variant px-4 py-2.5 text-sm font-semibold text-on-surface hover:bg-surface-container-low"
-            >
-              Volver al inicio de sesión
-            </Link>
-          </div>
-        </div>
-      </div>
+      <ErrorStateView
+        status={fatalStatus ?? 500}
+        context="saas"
+        homeHref="/"
+        homeLabel="Volver al inicio de sesión"
+        fullPage
+        showBrandHeader
+      />
     );
+  }
+
+  if (
+    initialUser.systemRole === "SUPERADMIN" &&
+    initialUser.staffMemberships.length === 0
+  ) {
+    redirect("/superadmin");
   }
 
   try {
@@ -96,7 +91,7 @@ export default async function SaaSLayout({
       initialTenant = null;
     } else if (error instanceof ApiError && error.status === 401) {
       redirectTarget = refreshToken
-        ? "/api/auth/refresh?next=/dashboard"
+        ? `/api/auth/refresh?next=${encodeURIComponent(currentPath)}`
         : "/?session_expired=true";
     } else {
       initialTenant = null;

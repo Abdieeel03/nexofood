@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Alert } from "@/components/ui/Alert";
 import { Icon } from "@/components/ui/Icon";
@@ -8,7 +8,9 @@ import { Pagination } from "@/components/ui/Pagination";
 import { getApiErrorMessage } from "@/lib/api-client";
 import { ORDER_STATUS_META } from "@/lib/order-state-machine";
 import {
+  canCreateTableOrder,
   canViewDeliveries,
+  canViewDispatch,
   canViewKds,
   canViewLiveTracking,
   canViewOrders,
@@ -17,10 +19,6 @@ import {
 import { useSessionTenant } from "@/modules/app/components/SessionTenantProvider";
 import { CancelOrderDialog } from "@/modules/orders/components/CancelOrderDialog";
 import { KanbanBoard } from "@/modules/orders/components/KanbanBoard";
-import {
-  OrdersFiltersBar,
-  type OrdersFilterValues,
-} from "@/modules/orders/components/OrdersFiltersBar";
 import { OrdersHeader } from "@/modules/orders/components/OrdersHeader";
 import { OrdersKpiBar } from "@/modules/orders/components/OrdersKpiBar";
 import { OrdersTableView } from "@/modules/orders/components/OrdersTableView";
@@ -28,43 +26,63 @@ import { TicketAuditDrawer } from "@/modules/orders/components/TicketAuditDrawer
 import { useUpdateOrderStatusMutation } from "@/modules/orders/mutations/use-order-mutations";
 import { useOrdersQuery } from "@/modules/orders/queries/use-saas-orders-query";
 import type { OrdersListParams } from "@/modules/orders/services/orders.service";
-import { localDateTimeToUtcIso } from "@/modules/orders/utils/time";
+import {
+  endOfTodayLocalUtcIso,
+  getLocalDateKey,
+  startOfTodayLocalUtcIso,
+} from "@/modules/orders/utils/time";
 import type { OrderStatus } from "@/schemas/common.schema";
 import type { OrderResponse } from "@/schemas/order.schema";
 
-const INITIAL_FILTERS: OrdersFilterValues = {
-  deliveryType: "ALL",
-  status: "ALL",
-  fromDateLocal: "",
-  toDateLocal: "",
-  size: 50,
-};
+const DAILY_ORDERS_PAGE_SIZE = 100;
 
 export default function OrdersPage() {
   const { user, activeTenant, activeRole, systemRole, isLoadingTenant } =
     useSessionTenant();
 
   const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
-  const [filters, setFilters] = useState<OrdersFilterValues>(INITIAL_FILTERS);
+  const [todayKey, setTodayKey] = useState<string>(() => getLocalDateKey());
   const [page, setPage] = useState(0);
-  const [showCanceledInKanban, setShowCanceledInKanban] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [cancelOrder, setCancelOrder] = useState<OrderResponse | null>(null);
   const [transitionError, setTransitionError] = useState<string | null>(null);
 
-  const queryParams: OrdersListParams = useMemo(
-    () => ({
-      deliveryType:
-        filters.deliveryType === "ALL" ? undefined : filters.deliveryType,
-      status: filters.status === "ALL" ? undefined : filters.status,
-      fromDate: localDateTimeToUtcIso(filters.fromDateLocal),
-      toDate: localDateTimeToUtcIso(filters.toDateLocal),
+  useEffect(() => {
+    const syncToday = () => {
+      const nextKey = getLocalDateKey();
+      setTodayKey((prev) => {
+        if (prev !== nextKey) {
+          setPage(0);
+          return nextKey;
+        }
+        return prev;
+      });
+    };
+
+    const intervalId = window.setInterval(syncToday, 30_000);
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        syncToday();
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, []);
+
+  const queryParams: OrdersListParams = useMemo(() => {
+    const [year, month, day] = todayKey.split("-").map(Number);
+    const dayDate = new Date(year, (month ?? 1) - 1, day ?? 1);
+    return {
+      fromDate: startOfTodayLocalUtcIso(dayDate),
+      toDate: endOfTodayLocalUtcIso(dayDate),
       page,
-      size: filters.size,
+      size: DAILY_ORDERS_PAGE_SIZE,
       sort: "createdAt,desc",
-    }),
-    [filters, page]
-  );
+    };
+  }, [todayKey, page]);
 
   const hasAccess = canViewOrders(activeRole, systemRole);
   const ordersQuery = useOrdersQuery(
@@ -140,7 +158,11 @@ export default function OrdersPage() {
     );
   }
 
-  const orders = ordersQuery.data?.content ?? [];
+  const rawOrders = ordersQuery.data?.content ?? [];
+  const orders =
+    activeRole === "MESERO"
+      ? rawOrders.filter((order) => order.deliveryType !== "DELIVERY")
+      : rawOrders;
   const totalElements = ordersQuery.data?.totalElements ?? 0;
 
   const handleTransitionStatus = (orderId: string, nextStatus: OrderStatus) => {
@@ -174,26 +196,11 @@ export default function OrdersPage() {
         canKds={canViewKds(activeRole, systemRole)}
         canDeliveries={canViewDeliveries(activeRole, systemRole)}
         canTracking={canViewLiveTracking(activeRole, systemRole)}
+        canDispatch={canViewDispatch(activeRole, systemRole)}
+        canCreateTableOrder={canCreateTableOrder(activeRole, systemRole)}
       />
 
       <OrdersKpiBar orders={orders} totalElements={totalElements} />
-
-      <OrdersFiltersBar
-        filters={filters}
-        onApply={(next) => {
-          setFilters(next);
-          setPage(0);
-        }}
-        onReset={() => {
-          setFilters(INITIAL_FILTERS);
-          setPage(0);
-        }}
-        viewMode={viewMode}
-        showCanceledInKanban={
-          showCanceledInKanban || filters.status === "CANCELADO"
-        }
-        onToggleShowCanceled={setShowCanceledInKanban}
-      />
 
       {transitionError && (
         <Alert
@@ -212,9 +219,7 @@ export default function OrdersPage() {
             activeRole={activeRole}
             systemRole={systemRole}
             actorUserId={user.id}
-            showCanceled={
-              showCanceledInKanban || filters.status === "CANCELADO"
-            }
+            showCanceled={false}
             isLoading={ordersQuery.isLoading}
             isError={ordersQuery.isError}
             errorMessage={
@@ -244,7 +249,11 @@ export default function OrdersPage() {
         </div>
       ) : (
         <OrdersTableView
-          pageData={ordersQuery.data}
+          pageData={
+            ordersQuery.data
+              ? { ...ordersQuery.data, content: orders }
+              : undefined
+          }
           activeRole={activeRole}
           systemRole={systemRole}
           actorUserId={user.id}

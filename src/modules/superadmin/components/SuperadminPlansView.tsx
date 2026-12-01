@@ -12,6 +12,12 @@ import { Dialog } from "@/components/ui/Dialog";
 import { Icon } from "@/components/ui/Icon";
 import { apiClient, getApiErrorMessage } from "@/lib/api-client";
 import { formatCurrencyPEN, formatDate } from "@/lib/format";
+import {
+  filterDecimalInput,
+  filterIntegerInput,
+  handleNumericKeyDown,
+  withInputFilter,
+} from "@/lib/input-filters";
 import { KpiCard } from "@/modules/app/components/KpiCard";
 import { cleanPayload } from "@/schemas/common.schema";
 import {
@@ -31,6 +37,7 @@ type PlanSortField =
   | "name"
   | "price"
   | "billingCycleDays"
+  | "trialDays"
   | "maxProducts"
   | "isActive"
   | "updatedAt";
@@ -39,6 +46,7 @@ const SORT_LABELS: Record<PlanSortField, string> = {
   name: "Nombre del plan",
   price: "Precio",
   billingCycleDays: "Ciclo",
+  trialDays: "Prueba gratis",
   maxProducts: "Límite productos",
   isActive: "Estado",
   updatedAt: "Actualizado",
@@ -91,6 +99,7 @@ export function SuperadminPlansView() {
       name: "",
       price: 59.9,
       billingCycleDays: 30,
+      trialDays: 0,
       maxProducts: 50,
       isActive: true,
     },
@@ -104,6 +113,7 @@ export function SuperadminPlansView() {
       name: "",
       price: 59.9,
       billingCycleDays: 30,
+      trialDays: 0,
       maxProducts: 50,
       isActive: true,
     });
@@ -127,6 +137,7 @@ export function SuperadminPlansView() {
         name: detail.name,
         price: detail.price,
         billingCycleDays: detail.billingCycleDays,
+        trialDays: detail.trialDays ?? 0,
         maxProducts: detail.maxProducts,
         isActive: detail.isActive,
       });
@@ -145,6 +156,7 @@ export function SuperadminPlansView() {
         name: values.name.trim(),
         price: values.price,
         billingCycleDays: values.billingCycleDays,
+        trialDays: Number.isFinite(values.trialDays) ? values.trialDays : 0,
         maxProducts: unlimitedProducts ? null : (values.maxProducts ?? null),
         isActive: values.isActive ?? true,
       });
@@ -238,6 +250,8 @@ export function SuperadminPlansView() {
           return factor * (a.price - b.price);
         case "billingCycleDays":
           return factor * (a.billingCycleDays - b.billingCycleDays);
+        case "trialDays":
+          return factor * ((a.trialDays ?? 0) - (b.trialDays ?? 0));
         case "maxProducts": {
           const aVal = a.maxProducts ?? Number.MAX_SAFE_INTEGER;
           const bVal = b.maxProducts ?? Number.MAX_SAFE_INTEGER;
@@ -274,11 +288,11 @@ export function SuperadminPlansView() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-on-surface tracking-tight">
-            Planes SaaS
+            Planes de suscripción
           </h1>
           <p className="text-sm text-on-surface-variant mt-1">
-            Crea, actualiza y controla la visibilidad comercial de los planes de
-            suscripción de NexoFood (incluye recarga inmediata de caché).
+            Crea, actualiza y controla la disponibilidad de los planes de
+            suscripción de NexoFood.
           </p>
         </div>
         <Button
@@ -306,7 +320,7 @@ export function SuperadminPlansView() {
         <KpiCard
           label="Públicos"
           value={plansQuery.isLoading ? "…" : activeCount}
-          emptyHint="Visibles en /api/v1/plans"
+          emptyHint="Disponibles para contratación"
           icon="visibility"
           accentColor="primary"
         />
@@ -395,6 +409,12 @@ export function SuperadminPlansView() {
                     onSort={() => handleSort("billingCycleDays")}
                   />
                   <SuperadminSortableTh
+                    label="Prueba gratis"
+                    isActive={sortField === "trialDays"}
+                    direction={sortDirection}
+                    onSort={() => handleSort("trialDays")}
+                  />
+                  <SuperadminSortableTh
                     label="Límite productos"
                     isActive={sortField === "maxProducts"}
                     direction={sortDirection}
@@ -434,6 +454,9 @@ export function SuperadminPlansView() {
                       <td data-label="Ciclo" className="px-4 py-3.5">
                         <div className="h-4 w-16 rounded bg-surface-container-high" />
                       </td>
+                      <td data-label="Prueba gratis" className="px-4 py-3.5">
+                        <div className="h-4 w-16 rounded bg-surface-container-high" />
+                      </td>
                       <td data-label="Límite productos" className="px-4 py-3.5">
                         <div className="h-4 w-20 rounded bg-surface-container-high" />
                       </td>
@@ -450,7 +473,7 @@ export function SuperadminPlansView() {
                   ))
                 ) : filteredAndSortedPlans.length === 0 ? (
                   <tr>
-                    <td colSpan={7} data-label="" className="p-8">
+                    <td colSpan={8} data-label="" className="p-8">
                       <div className="flex flex-col items-center justify-center text-center py-6">
                         <div className="h-12 w-12 rounded-2xl bg-surface-container flex items-center justify-center text-outline mb-3">
                           <Icon name="workspace_premium" size={26} />
@@ -462,7 +485,7 @@ export function SuperadminPlansView() {
                         </p>
                         <p className="mt-1 text-xs text-on-surface-variant max-w-sm">
                           {allPlans.length === 0
-                            ? "Crea el primer plan SaaS para habilitar suscripciones y onboarding."
+                            ? "Crea el primer plan para habilitar suscripciones y registro de restaurantes."
                             : "Cambia de pestaña o crea un nuevo plan comercial."}
                         </p>
                       </div>
@@ -491,6 +514,20 @@ export function SuperadminPlansView() {
                         className="px-4 py-3.5 text-on-surface-variant tabular-nums align-middle"
                       >
                         {row.billingCycleDays} días
+                      </td>
+                      <td
+                        data-label="Prueba gratis"
+                        className="px-4 py-3.5 tabular-nums align-middle"
+                      >
+                        {row.trialDays > 0 ? (
+                          <Badge variant="info" size="sm">
+                            {row.trialDays} días
+                          </Badge>
+                        ) : (
+                          <span className="text-xs text-on-surface-variant">
+                            Sin prueba
+                          </span>
+                        )}
                       </td>
                       <td
                         data-label="Límite productos"
@@ -562,7 +599,7 @@ export function SuperadminPlansView() {
           if (!savePlanMutation.isPending) setFormOpen(false);
         }}
         title={
-          editingPlanId ? "Editar plan de suscripción" : "Nuevo plan SaaS"
+          editingPlanId ? "Editar plan de suscripción" : "Nuevo plan de suscripción"
         }
         description="Define la tarifa en PEN, duración del ciclo y límite máximo de productos."
         size="md"
@@ -646,18 +683,21 @@ export function SuperadminPlansView() {
                 </span>
                 <input
                   id={`${baseId}-plan-price`}
-                  type="number"
-                  step="0.01"
-                  min={0}
-                  max={999999.99}
+                  type="text"
+                  inputMode="decimal"
                   required
+                  placeholder="0.00"
                   aria-invalid={form.formState.errors.price ? "true" : "false"}
                   aria-describedby={
                     form.formState.errors.price
                       ? `${baseId}-plan-price-hint ${baseId}-plan-price-err`
                       : `${baseId}-plan-price-hint`
                   }
-                  {...form.register("price", { valueAsNumber: true })}
+                  onKeyDown={(e) => handleNumericKeyDown(e, { allowDecimal: true })}
+                  {...withInputFilter(
+                    form.register("price", { valueAsNumber: true }),
+                    filterDecimalInput
+                  )}
                   className={`${inputClass} tabular-nums`}
                 />
                 {form.formState.errors.price && (
@@ -686,11 +726,10 @@ export function SuperadminPlansView() {
                 </span>
                 <input
                   id={`${baseId}-plan-days`}
-                  type="number"
-                  step={1}
-                  min={1}
-                  max={3650}
+                  type="text"
+                  inputMode="numeric"
                   required
+                  placeholder="30"
                   aria-invalid={
                     form.formState.errors.billingCycleDays ? "true" : "false"
                   }
@@ -699,9 +738,13 @@ export function SuperadminPlansView() {
                       ? `${baseId}-plan-days-hint ${baseId}-plan-days-err`
                       : `${baseId}-plan-days-hint`
                   }
-                  {...form.register("billingCycleDays", {
-                    valueAsNumber: true,
-                  })}
+                  onKeyDown={(e) => handleNumericKeyDown(e)}
+                  {...withInputFilter(
+                    form.register("billingCycleDays", {
+                      valueAsNumber: true,
+                    }),
+                    filterIntegerInput
+                  )}
                   className={`${inputClass} tabular-nums`}
                 />
                 {form.formState.errors.billingCycleDays && (
@@ -714,6 +757,51 @@ export function SuperadminPlansView() {
                   </p>
                 )}
               </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor={`${baseId}-plan-trialDays`}
+                className="block text-sm font-semibold text-on-surface mb-1"
+              >
+                Días de prueba gratuita
+              </label>
+              <span
+                id={`${baseId}-plan-trialDays-hint`}
+                className="block text-xs text-on-surface-variant mb-1.5"
+              >
+                0 = sin prueba gratuita. Máximo 365 días (requiere tarjeta sin cobro inmediato).
+              </span>
+              <input
+                id={`${baseId}-plan-trialDays`}
+                type="text"
+                inputMode="numeric"
+                placeholder="0"
+                aria-invalid={form.formState.errors.trialDays ? "true" : "false"}
+                aria-describedby={
+                  form.formState.errors.trialDays
+                    ? `${baseId}-plan-trialDays-hint ${baseId}-plan-trialDays-err`
+                    : `${baseId}-plan-trialDays-hint`
+                }
+                onKeyDown={(e) => handleNumericKeyDown(e)}
+                {...withInputFilter(
+                  form.register("trialDays", {
+                    setValueAs: (v) =>
+                      v === "" || v === null || v === undefined ? 0 : Number(v),
+                  }),
+                  filterIntegerInput
+                )}
+                className={`${inputClass} tabular-nums`}
+              />
+              {form.formState.errors.trialDays && (
+                <p
+                  id={`${baseId}-plan-trialDays-err`}
+                  className="mt-1 flex items-center gap-1 text-xs font-semibold text-error"
+                >
+                  <Icon name="error" size={14} />
+                  <span>{form.formState.errors.trialDays.message}</span>
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -751,18 +839,17 @@ export function SuperadminPlansView() {
                 className="block text-xs text-on-surface-variant"
               >
                 {unlimitedProducts
-                  ? "Se enviará null (sin límite de productos en catálogo)."
+                  ? "Sin límite de productos en la carta."
                   : "Entero entre 1 y 1,000,000 productos."}
               </span>
 
               {!unlimitedProducts && (
                 <input
                   id={`${baseId}-plan-maxProducts`}
-                  type="number"
-                  step={1}
-                  min={1}
-                  max={1000000}
+                  type="text"
+                  inputMode="numeric"
                   required
+                  placeholder="50"
                   aria-invalid={
                     form.formState.errors.maxProducts ? "true" : "false"
                   }
@@ -771,12 +858,16 @@ export function SuperadminPlansView() {
                       ? `${baseId}-plan-maxProducts-hint ${baseId}-plan-maxProducts-err`
                       : `${baseId}-plan-maxProducts-hint`
                   }
-                  {...form.register("maxProducts", {
-                    setValueAs: (v) =>
-                      v === "" || v === null || v === undefined
-                        ? null
-                        : Number(v),
-                  })}
+                  onKeyDown={(e) => handleNumericKeyDown(e)}
+                  {...withInputFilter(
+                    form.register("maxProducts", {
+                      setValueAs: (v) =>
+                        v === "" || v === null || v === undefined
+                          ? null
+                          : Number(v),
+                    }),
+                    filterIntegerInput
+                  )}
                   className={`${inputClass} tabular-nums`}
                 />
               )}
@@ -835,7 +926,7 @@ export function SuperadminPlansView() {
           if (!toggleStatusMutation.isPending) setStatusTarget(null);
         }}
         title={
-          statusTarget?.isActive ? "Desactivar plan SaaS" : "Activar plan SaaS"
+          statusTarget?.isActive ? "Desactivar plan" : "Activar plan"
         }
         description="Controla si el plan aparece disponible para nuevas contrataciones."
         size="sm"

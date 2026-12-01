@@ -13,7 +13,7 @@ import { useSuperadmin } from "../context/SuperadminContext";
 async function fetchActuatorSnapshot(): Promise<ActuatorSnapshotResponse> {
   const res = await fetch("/api/admin/actuator", { cache: "no-store" });
   if (!res.ok) {
-    let message = `No se pudo consultar Actuator (${res.status})`;
+    let message = `No se pudo consultar el estado del servicio (${res.status})`;
     try {
       const json = (await res.json()) as { message?: string };
       if (json?.message) message = json.message;
@@ -23,6 +23,58 @@ async function fetchActuatorSnapshot(): Promise<ActuatorSnapshotResponse> {
     throw new Error(message);
   }
   return (await res.json()) as ActuatorSnapshotResponse;
+}
+
+const COMPONENT_LABELS: Record<string, string> = {
+  db: "Base de datos",
+  diskSpace: "Almacenamiento en disco",
+  ping: "Conectividad del servidor",
+  ssl: "Certificado de seguridad",
+  livenessState: "Disponibilidad del servicio",
+  readinessState: "Preparación para solicitudes",
+  mail: "Servicio de correo",
+  redis: "Memoria caché",
+};
+
+const DETAIL_KEY_LABELS: Record<string, string> = {
+  database: "Motor",
+  validationQuery: "Verificación",
+  total: "Capacidad total",
+  free: "Espacio disponible",
+  threshold: "Umbral mínimo",
+  path: "Ubicación",
+  exists: "Disponible",
+};
+
+function formatStatusLabel(status: unknown): string {
+  if (typeof status !== "string") return "Desconocido";
+  const upper = status.toUpperCase();
+  if (upper === "UP") return "Operativo";
+  if (upper === "DOWN") return "Con fallas";
+  if (upper === "OUT_OF_SERVICE") return "Fuera de servicio";
+  return "Sin confirmar";
+}
+
+function formatDetailValue(key: string, value: unknown): string {
+  if (key === "database") return "Base de datos principal";
+  if (key === "validationQuery") return "Conexión verificada";
+  if (typeof value === "boolean") return value ? "Sí" : "No";
+  if (
+    typeof value === "number" &&
+    (key === "total" || key === "free" || key === "threshold")
+  ) {
+    if (value >= 1024 * 1024 * 1024) {
+      return `${(value / (1024 * 1024 * 1024)).toFixed(1)} GB`;
+    }
+    if (value >= 1024 * 1024) {
+      return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+    }
+    return `${value} B`;
+  }
+  if (typeof value === "object" && value !== null) {
+    return "Configurado";
+  }
+  return String(value);
 }
 
 function getComponentStatusVariant(status: unknown) {
@@ -70,13 +122,11 @@ export function SuperadminSystemView() {
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-on-surface tracking-tight">
-            Salud del sistema
+            Diagnóstico del servidor
           </h1>
           <p className="text-sm text-on-surface-variant mt-1">
-            Diagnóstico en tiempo real de Spring Boot Actuator (
-            <code className="font-mono text-xs">/actuator/health</code> y{" "}
-            <code className="font-mono text-xs">/actuator/info</code>) proxied
-            desde el servidor Next.js con verificación SUPERADMIN.
+            Supervisión en tiempo real del estado del servidor, la base de datos
+            y los servicios principales de la plataforma.
           </p>
         </div>
 
@@ -108,37 +158,35 @@ export function SuperadminSystemView() {
         <Alert variant="danger" title="Error al consultar el diagnóstico">
           {actuatorQuery.error instanceof Error
             ? actuatorQuery.error.message
-            : "No fue posible consultar /api/admin/actuator."}
+            : "No fue posible obtener el diagnóstico del servidor."}
         </Alert>
       ) : snapshot ? (
         <>
           {snapshot.health.ok ? (
             <Alert
               variant={healthStatus === "UP" ? "success" : "danger"}
-              title={`Estado general del backend: ${healthStatus ?? "DESCONOCIDO"}`}
+              title={`Estado general del servicio: ${formatStatusLabel(healthStatus)}`}
             >
               <span className="tabular-nums">
-                Origen: <code className="font-mono">{snapshot.backendOrigin}</code>{" "}
-                · Última verificación: {formatDateTime(snapshot.checkedAt)}
+                Última verificación: {formatDateTime(snapshot.checkedAt)}
               </span>
             </Alert>
           ) : (
             <Alert
               variant="warning"
-              title={`Actuator Health no disponible (HTTP ${snapshot.health.status || "Error"})`}
+              title={`Diagnóstico del servidor no disponible (código ${snapshot.health.status || "Error"})`}
             >
-              {snapshot.health.error ||
-                "El servidor backend no respondió en /actuator/health."}{" "}
+              El servidor no respondió a la verificación de estado.{" "}
               <span className="tabular-nums">
-                ({snapshot.backendOrigin} · {formatDateTime(snapshot.checkedAt)})
+                ({formatDateTime(snapshot.checkedAt)})
               </span>
             </Alert>
           )}
 
-          {/* Componentes de /actuator/health */}
+          {/* Componentes de salud */}
           <section className="space-y-3">
             <h2 className="text-lg font-bold text-on-surface">
-              Componentes de /actuator/health
+              Componentes del servicio
             </h2>
 
             {healthComponents.length > 0 ? (
@@ -164,15 +212,15 @@ export function SuperadminSystemView() {
                       className="rounded-2xl border border-outline-variant/70 bg-surface-card p-5 shadow-level-1 space-y-3"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm font-bold text-on-surface font-mono">
-                          {name}
+                        <h3 className="text-sm font-bold text-on-surface">
+                          {COMPONENT_LABELS[name] ?? name}
                         </h3>
                         <Badge
                           variant={getComponentStatusVariant(compStatus)}
                           dot
                           size="sm"
                         >
-                          {compStatus}
+                          {formatStatusLabel(compStatus)}
                         </Badge>
                       </div>
 
@@ -184,20 +232,17 @@ export function SuperadminSystemView() {
                               className="flex items-start justify-between gap-3"
                             >
                               <dt className="text-on-surface-variant font-medium">
-                                {detailKey}
+                                {DETAIL_KEY_LABELS[detailKey] ?? detailKey}
                               </dt>
-                              <dd className="font-mono text-on-surface text-right break-all tabular-nums">
-                                {typeof detailValue === "object"
-                                  ? JSON.stringify(detailValue)
-                                  : String(detailValue)}
+                              <dd className="text-on-surface text-right break-all tabular-nums">
+                                {formatDetailValue(detailKey, detailValue)}
                               </dd>
                             </div>
                           ))}
                         </dl>
                       ) : (
                         <p className="text-xs text-on-surface-variant">
-                          Sin detalles adicionales expuestos para este
-                          componente.
+                          Servicio activo sin alertas registradas.
                         </p>
                       )}
                     </div>
@@ -207,27 +252,26 @@ export function SuperadminSystemView() {
             ) : (
               <div className="rounded-2xl border border-outline-variant/70 bg-surface-card p-5 shadow-level-1 text-sm text-on-surface-variant">
                 {snapshot.health.ok
-                  ? "El endpoint /actuator/health respondió con estado agregado sin desglose de componentes (comportamiento esperado cuando management.endpoint.health.show-details no está habilitado para detalles)."
-                  : "No se pudieron obtener componentes desde /actuator/health."}
+                  ? "El servidor respondió con estado general operativo sin desglose adicional de componentes."
+                  : "No se pudieron obtener los detalles de los componentes del servicio."}
               </div>
             )}
           </section>
 
-          {/* Metadatos de /actuator/info */}
+          {/* Información del servidor */}
           <section className="space-y-3">
             <h2 className="text-lg font-bold text-on-surface">
-              Metadatos de /actuator/info
+              Información del servidor
             </h2>
 
             {!snapshot.info.ok ? (
               <Alert variant="info">
-                /actuator/info devolvió HTTP {snapshot.info.status || "Error"}:{" "}
-                {snapshot.info.error ?? "No disponible."}
+                La información adicional del servidor no está disponible en este
+                momento.
               </Alert>
             ) : infoEntries.length === 0 ? (
               <div className="rounded-2xl border border-outline-variant/70 bg-surface-card p-5 shadow-level-1 text-sm text-on-surface-variant">
-                El servidor respondió OK en /actuator/info con un objeto vacío
-                (sin propiedades de compilación o git publicadas).
+                No hay información adicional de versión publicada por el servidor.
               </div>
             ) : (
               <dl className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -236,12 +280,12 @@ export function SuperadminSystemView() {
                     key={key}
                     className="rounded-2xl border border-outline-variant/70 bg-surface-card p-4 shadow-level-1"
                   >
-                    <dt className="text-xs font-bold uppercase tracking-wider text-on-surface-variant font-mono">
+                    <dt className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">
                       {key}
                     </dt>
-                    <dd className="mt-1.5 text-xs font-mono text-on-surface whitespace-pre-wrap break-all">
+                    <dd className="mt-1.5 text-xs text-on-surface whitespace-pre-wrap break-all">
                       {typeof value === "object"
-                        ? JSON.stringify(value, null, 2)
+                        ? "Disponible"
                         : String(value)}
                     </dd>
                   </div>
@@ -263,7 +307,7 @@ export function SuperadminSystemView() {
               Sesión administrativa activa
             </h2>
             <p className="text-xs text-on-surface-variant">
-              Identidad global y alcance de permisos verificados en el backend.
+              Cuenta y permisos de administrador verificados en la plataforma.
             </p>
           </div>
         </div>
@@ -287,7 +331,9 @@ export function SuperadminSystemView() {
             </dt>
             <dd className="mt-1">
               <Badge variant="primary" size="sm">
-                {user.systemRole}
+                {user.systemRole === "SUPERADMIN"
+                  ? "Superadministrador"
+                  : "Usuario"}
               </Badge>
             </dd>
           </div>

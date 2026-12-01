@@ -10,8 +10,12 @@ import { Icon } from "@/components/ui/Icon";
 import { getApiErrorMessage } from "@/lib/api-client";
 import { formatCurrencyPEN } from "@/lib/format";
 import { useStoreUi } from "@/stores/store-ui.store";
-import { useAddCartItemMutation } from "../../mutations/use-cart-mutations";
+import {
+  useAddCartItemMutation,
+  useUpdateCartItemMutation,
+} from "../../mutations/use-cart-mutations";
 import { useStoreMeQuery } from "../../queries/use-store-auth-query";
+import { useStoreCartQuery } from "../../queries/use-store-cart-query";
 import {
   useStorefrontProductDetailQuery,
   useTenantBySlugQuery,
@@ -68,6 +72,7 @@ const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
 }) => {
   const { data: user } = useStoreMeQuery();
   const { data: tenant } = useTenantBySlugQuery(slug);
+  const { data: cart } = useStoreCartQuery(slug, Boolean(user));
   const {
     data: product,
     isLoading,
@@ -75,9 +80,16 @@ const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
     error,
   } = useStorefrontProductDetailQuery(slug, productId, preview);
 
+  const existingCartItem = cart?.items.find(
+    (item) => item.productId === productId
+  );
+
   const addItemMutation = useAddCartItemMutation(slug);
-  const [quantity, setQuantity] = useState(1);
-  const [notes, setNotes] = useState("");
+  const updateItemMutation = useUpdateCartItemMutation(slug);
+  const [quantity, setQuantity] = useState(
+    () => existingCartItem?.quantity ?? 1
+  );
+  const [notes, setNotes] = useState(() => existingCartItem?.notes ?? "");
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   if (isLoading && !product) {
@@ -109,17 +121,58 @@ const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
   const outOfStock = product.stock === 0 || !product.isAvailable;
   const effectiveQuantity =
     product.stock > 0 ? Math.min(Math.max(1, quantity), product.stock) : 1;
+
+  const fallbackDiscountPct =
+    product.basePrice > 0 && product.finalPrice < product.basePrice
+      ? Math.round(
+          ((product.basePrice - product.finalPrice) / product.basePrice) * 100
+        )
+      : product.basePrice > 0 && product.price < product.basePrice
+        ? Math.round(
+            ((product.basePrice - product.price) / product.basePrice) * 100
+          )
+        : null;
+
+  const discountPct =
+    product.discountPercentage !== null && product.discountPercentage > 0
+      ? Math.round(product.discountPercentage)
+      : fallbackDiscountPct && fallbackDiscountPct > 0
+        ? fallbackDiscountPct
+        : null;
+
+  const unitSavings =
+    product.finalPrice < product.basePrice
+      ? product.basePrice - product.finalPrice
+      : product.price < product.basePrice
+        ? product.basePrice - product.price
+        : 0;
+
   const hasDiscount =
-    product.price < product.basePrice || product.activePromotionName !== null;
+    product.finalPrice < product.basePrice ||
+    product.price < product.basePrice ||
+    (discountPct !== null && discountPct > 0) ||
+    product.activePromotionName !== null;
+
   const lineTotal = product.finalPrice * effectiveQuantity;
 
   const executeAdd = async () => {
     setSubmitError(null);
-    await addItemMutation.mutateAsync({
-      productId: product.id,
-      quantity: effectiveQuantity,
-      notes: notes.trim() ? notes.trim() : undefined,
-    });
+    const trimmedNotes = notes.trim() ? notes.trim() : undefined;
+    if (existingCartItem) {
+      await updateItemMutation.mutateAsync({
+        itemId: existingCartItem.id,
+        payload: {
+          quantity: effectiveQuantity,
+          notes: trimmedNotes,
+        },
+      });
+    } else {
+      await addItemMutation.mutateAsync({
+        productId: product.id,
+        quantity: effectiveQuantity,
+        notes: trimmedNotes,
+      });
+    }
     onClose();
   };
 
@@ -160,10 +213,53 @@ const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
             height={360}
             className="h-full w-full object-cover"
           />
+          {!outOfStock && discountPct !== null && discountPct > 0 && (
+            <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-secondary-container px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-on-secondary shadow-level-2">
+              <Icon name="local_offer" size={14} />
+              -{discountPct}% OFF
+            </span>
+          )}
         </div>
       ) : (
-        <div className="flex h-36 w-full items-center justify-center rounded-xl bg-surface-container-low text-outline">
+        <div className="relative flex h-36 w-full items-center justify-center rounded-xl bg-surface-container-low text-outline">
           <Icon name="restaurant_menu" size={44} />
+          {!outOfStock && discountPct !== null && discountPct > 0 && (
+            <span className="absolute top-3 left-3 inline-flex items-center gap-1 rounded-full bg-secondary-container px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-on-secondary shadow-level-2">
+              <Icon name="local_offer" size={14} />
+              -{discountPct}% OFF
+            </span>
+          )}
+        </div>
+      )}
+
+      {hasDiscount && !outOfStock && (
+        <div className="rounded-xl border border-secondary-container/45 bg-gradient-to-r from-tangerine-subtle/90 to-mint-subtle/70 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-secondary-container text-on-secondary shrink-0">
+              <Icon name="local_offer" size={16} />
+            </span>
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wide text-on-secondary-fixed-variant">
+                {product.activePromotionName ?? "¡Promoción especial activa!"}
+              </p>
+              {unitSavings > 0 && (
+                <p className="text-xs font-semibold text-on-surface-variant">
+                  ¡Ahorras{" "}
+                  <strong className="text-primary tabular-nums">
+                    {formatCurrencyPEN(unitSavings * effectiveQuantity)}
+                  </strong>
+                  {effectiveQuantity > 1
+                    ? ` en tus ${effectiveQuantity} unidades!`
+                    : "!"}
+                </p>
+              )}
+            </div>
+          </div>
+          {discountPct !== null && discountPct > 0 && (
+            <span className="inline-flex items-center rounded-full bg-secondary-container px-2.5 py-1 text-xs font-extrabold text-on-secondary tabular-nums">
+              -{discountPct}% OFF
+            </span>
+          )}
         </div>
       )}
 
@@ -177,8 +273,8 @@ const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
           {hasDiscount && (
             <Badge variant="secondary" size="sm">
               {product.activePromotionName ?? "Promoción"}
-              {product.discountPercentage !== null
-                ? ` · -${Math.round(product.discountPercentage)}%`
+              {discountPct !== null && discountPct > 0
+                ? ` · -${discountPct}%`
                 : ""}
             </Badge>
           )}
@@ -203,13 +299,22 @@ const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
           </p>
         )}
 
-        <div className="flex items-baseline gap-2.5 pt-1">
-          <span className="text-2xl font-extrabold text-on-surface tabular-nums">
+        <div className="flex flex-wrap items-baseline gap-2.5 pt-1">
+          <span
+            className={`text-2xl font-extrabold tabular-nums ${
+              hasDiscount && !outOfStock ? "text-secondary" : "text-on-surface"
+            }`}
+          >
             {formatCurrencyPEN(product.finalPrice)}
           </span>
-          {hasDiscount && (
+          {hasDiscount && unitSavings > 0 && (
             <span className="text-sm text-on-surface-variant line-through tabular-nums">
               {formatCurrencyPEN(product.basePrice)}
+            </span>
+          )}
+          {hasDiscount && unitSavings > 0 && !outOfStock && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-mint-subtle px-2 py-0.5 text-xs font-extrabold text-on-primary-fixed-variant tabular-nums">
+              ¡Ahorras {formatCurrencyPEN(unitSavings)}!
             </span>
           )}
         </div>
@@ -328,12 +433,14 @@ const ProductDetailContent: React.FC<ProductDetailContentProps> = ({
           variant="primary"
           size="lg"
           fullWidth
-          isLoading={addItemMutation.isPending}
+          isLoading={addItemMutation.isPending || updateItemMutation.isPending}
           disabled={tenantClosed || outOfStock}
         >
           {outOfStock
             ? "Agotado"
-            : `Agregar al carrito · ${formatCurrencyPEN(lineTotal)}`}
+            : existingCartItem
+              ? `Actualizar carrito · ${formatCurrencyPEN(lineTotal)}`
+              : `Agregar al carrito · ${formatCurrencyPEN(lineTotal)}`}
         </Button>
       </div>
     </form>

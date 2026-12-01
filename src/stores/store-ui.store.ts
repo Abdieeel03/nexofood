@@ -15,6 +15,7 @@ export interface DeliveryPreviewSelection {
 interface StoreUiState {
   isCartOpen: boolean;
   isCheckoutOpen: boolean;
+  isShareDialogOpen: boolean;
 
   authDialogOpen: boolean;
   authDialogSlug: string | null;
@@ -31,6 +32,8 @@ interface StoreUiState {
   closeCart: () => void;
   openCheckout: () => void;
   closeCheckout: () => void;
+  openShareDialog: () => void;
+  closeShareDialog: () => void;
 
   openAuthDialog: (
     slug: string,
@@ -54,6 +57,7 @@ interface StoreUiState {
 export const useStoreUi = create<StoreUiState>((set, get) => ({
   isCartOpen: false,
   isCheckoutOpen: false,
+  isShareDialogOpen: false,
 
   authDialogOpen: false,
   authDialogSlug: null,
@@ -70,6 +74,8 @@ export const useStoreUi = create<StoreUiState>((set, get) => ({
   closeCart: () => set({ isCartOpen: false }),
   openCheckout: () => set({ isCartOpen: false, isCheckoutOpen: true }),
   closeCheckout: () => set({ isCheckoutOpen: false }),
+  openShareDialog: () => set({ isShareDialogOpen: true }),
+  closeShareDialog: () => set({ isShareDialogOpen: false }),
 
   openAuthDialog: (slug, tab = "login", onSuccess = null) =>
     set({

@@ -1,4 +1,5 @@
 import type {
+  DeliveryStatus,
   DeliveryType,
   NotificationActionStatus,
   NotificationType,
@@ -44,6 +45,15 @@ export const DELIVERY_TYPE_META: Record<DeliveryType, StatusMeta> = {
   DINE_IN: { label: "En salón", variant: "primary" },
 };
 
+export const DELIVERY_STATUS_META: Record<DeliveryStatus, StatusMeta> = {
+  NO_REPARTO: { label: "No reparto", variant: "neutral" },
+  PENDIENTE_ASIGNACION: { label: "Sin asignar", variant: "warning" },
+  ESPERANDO_REPARTIDOR: { label: "Esperando repartidor", variant: "primary" },
+  REPARTIDOR_LLEGO: { label: "Repartidor llegó", variant: "info" },
+  EN_CAMINO: { label: "En camino", variant: "secondary" },
+  ENTREGADO: { label: "Entregado", variant: "success" },
+};
+
 export const PAYMENT_STATUS_META: Record<PaymentStatus, StatusMeta> = {
   PENDING: { label: "Pendiente", variant: "warning" },
   IN_PROCESS: { label: "En proceso", variant: "info" },
@@ -80,6 +90,7 @@ export const TENANT_STAFF_ROLE_META: Record<TenantStaffRole, StatusMeta> = {
   ADMIN: { label: "Administrador", variant: "info" },
   COCINERO: { label: "Cocinero", variant: "warning" },
   REPARTIDOR: { label: "Repartidor", variant: "secondary" },
+  MESERO: { label: "Mesero", variant: "success" },
 };
 
 export const TENANT_INVITATION_STATUS_META: Record<
@@ -169,9 +180,19 @@ export const NOTIFICATION_TYPE_META: Record<
     variant: "info",
     icon: "local_shipping",
   },
+  DELIVERY_QUEUE_OFFER: {
+    label: "Pedido en cola",
+    variant: "primary",
+    icon: "two_wheeler",
+  },
+  DELIVERY_ASSIGNED: {
+    label: "Reparto asignado",
+    variant: "success",
+    icon: "delivery_dining",
+  },
 };
 
-// ─── Máquina de Estados de Pedidos (OrderStateMachine) ───────────────────────
+// ─── Flujo de Estados de Pedidos ─────────────────────────────────────────────
 
 /**
  * Calcula las transiciones base permitidas según estado actual y modalidad de entrega.
@@ -197,7 +218,7 @@ export function getBaseNextStatuses(
 
 /**
  * Devuelve los estados destino permitidos para un pedido según el rol del actor
- * y las reglas exactas de `OrderStateMachine` en el backend.
+ * y las reglas de flujo de pedidos.
  */
 export function getAllowedNextStatuses(
   order: Pick<OrderResponse, "status" | "deliveryType" | "deliveryStaffId">,
@@ -235,6 +256,16 @@ export function getAllowedNextStatuses(
     );
   }
 
+  if (actorRole === "MESERO") {
+    if (order.deliveryType === "DELIVERY") {
+      return [];
+    }
+    if (order.status !== "LISTO_PARA_ENTREGA") {
+      return [];
+    }
+    return candidates.filter((next) => next === "ENTREGADO");
+  }
+
   return [];
 }
 
@@ -258,10 +289,16 @@ export function canCancelOrderBackoffice(
 }
 
 /**
- * El comensal en storefront únicamente puede cancelar cuando el pedido está en `PENDIENTE`.
+ * El comensal en la tienda en línea únicamente puede cancelar cuando el pedido está en `PENDIENTE`.
  */
 export function canCancelOrderStorefront(
   order: Pick<OrderResponse, "status">
 ): boolean {
   return order.status === "PENDIENTE";
+}
+
+export function formatTableLabel(tableNumber?: string | null): string | null {
+  const trimmed = tableNumber?.trim();
+  if (!trimmed) return null;
+  return /^mesa\b/i.test(trimmed) ? trimmed : `Mesa ${trimmed}`;
 }

@@ -17,6 +17,7 @@ import type {
   UserSystemRole,
 } from "@/schemas/common.schema";
 import type { OrderResponse } from "@/schemas/order.schema";
+import { AssignDriverModal } from "./AssignDriverModal";
 import { OrderCard } from "./OrderCard";
 
 export interface KanbanBoardProps {
@@ -48,6 +49,13 @@ const CANCELED_COLUMN: { id: OrderStatus; icon: string } = {
   icon: "cancel",
 };
 
+const FIFO_COLUMNS: ReadonlySet<OrderStatus> = new Set([
+  "PENDIENTE",
+  "EN_PREPARACION",
+  "LISTO_PARA_ENTREGA",
+  "EN_CAMINO",
+]);
+
 function explainDisallowedTransition(
   order: OrderResponse,
   targetStatus: OrderStatus
@@ -62,9 +70,9 @@ function explainDisallowedTransition(
       return `El pedido ${order.orderNumber} es Delivery y debe pasar obligatoriamente por "En camino" antes de marcarse como "Entregado".`;
     }
     if (order.status === "ENTREGADO" || order.status === "CANCELADO") {
-      return `El pedido ${order.orderNumber} ya está en estado terminal (${ORDER_STATUS_META[order.status].label}).`;
+      return `El pedido ${order.orderNumber} ya está finalizado (${ORDER_STATUS_META[order.status].label}).`;
     }
-    return `Transición inválida: ${order.orderNumber} no puede pasar directamente de "${ORDER_STATUS_META[order.status].label}" a "${ORDER_STATUS_META[targetStatus].label}".`;
+    return `Cambio no permitido: ${order.orderNumber} no puede pasar directamente de "${ORDER_STATUS_META[order.status].label}" a "${ORDER_STATUS_META[targetStatus].label}".`;
   }
   return `Tu rol actual no tiene permisos para mover ${order.orderNumber} a "${ORDER_STATUS_META[targetStatus].label}".`;
 }
@@ -87,6 +95,8 @@ export function KanbanBoard({
   const [transitionWarning, setTransitionWarning] = useState<string | null>(
     null
   );
+  const [assignDriverOrder, setAssignDriverOrder] =
+    useState<OrderResponse | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   useEffect(() => {
@@ -105,6 +115,18 @@ export function KanbanBoard({
   const columns = showCanceled
     ? [...BASE_COLUMNS, CANCELED_COLUMN]
     : BASE_COLUMNS;
+
+  const attemptTransition = (order: OrderResponse, targetStatus: OrderStatus) => {
+    if (
+      targetStatus === "EN_CAMINO" &&
+      order.deliveryType === "DELIVERY" &&
+      !order.deliveryStaffId
+    ) {
+      setAssignDriverOrder(order);
+      return;
+    }
+    onTransitionStatus(order.id, targetStatus);
+  };
 
   const handleDragEnd = (result: DropResult) => {
     const { destination, source, draggableId } = result;
@@ -134,16 +156,18 @@ export function KanbanBoard({
       return;
     }
 
-    onTransitionStatus(movedOrder.id, targetStatus);
+    attemptTransition(movedOrder, targetStatus);
   };
 
   if (!isMounted || isLoading) {
     return (
       <div
         aria-busy="true"
-        className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4 animate-pulse"
+        className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 ${
+          showCanceled ? "xl:grid-cols-3 2xl:grid-cols-6" : "xl:grid-cols-5"
+        } gap-3 animate-pulse`}
       >
-        {BASE_COLUMNS.map((col) => (
+        {columns.map((col) => (
           <div
             key={col.id}
             className="h-96 rounded-2xl border border-outline-variant/50 bg-surface-card"
@@ -174,7 +198,7 @@ export function KanbanBoard({
       {transitionWarning && (
         <Alert
           variant="warning"
-          title="Transición restringida por OrderStateMachine"
+          title="Cambio de estado no permitido"
           onDismiss={() => setTransitionWarning(null)}
         >
           {transitionWarning}
@@ -183,32 +207,39 @@ export function KanbanBoard({
 
       <DragDropContext onDragEnd={handleDragEnd}>
         <div
-          className={`grid grid-cols-1 md:grid-cols-2 ${
-            columns.length === 6 ? "xl:grid-cols-6" : "xl:grid-cols-5"
-          } gap-4`}
+          className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 ${
+            showCanceled ? "xl:grid-cols-3 2xl:grid-cols-6" : "xl:grid-cols-5"
+          } gap-3 items-start`}
         >
           {columns.map((column) => {
             const meta = ORDER_STATUS_META[column.id];
-            const columnOrders = orders.filter((o) => o.status === column.id);
+            const isFifo = FIFO_COLUMNS.has(column.id);
+            const columnOrders = orders
+              .filter((o) => o.status === column.id)
+              .sort((a, b) => {
+                const diff = Date.parse(a.createdAt) - Date.parse(b.createdAt);
+                if (Number.isNaN(diff)) return 0;
+                return isFifo ? diff : -diff;
+              });
 
             return (
               <section
                 key={column.id}
                 aria-label={`Columna ${meta.label}`}
-                className="flex flex-col rounded-2xl border border-outline-variant/70 bg-surface-container-low/70 p-3 min-h-[440px]"
+                className="flex flex-col rounded-2xl border border-outline-variant/70 bg-surface-container-low/70 p-2.5 min-h-[440px] min-w-0 w-full overflow-hidden"
               >
-                <div className="flex items-center justify-between gap-2 px-1.5 pb-3 mb-2 border-b border-outline-variant/50">
-                  <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center justify-between gap-1.5 px-1 pb-2.5 mb-2 border-b border-outline-variant/50">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     <Icon
                       name={column.icon}
                       size={18}
                       className="text-on-surface-variant shrink-0"
                     />
-                    <h2 className="text-xs font-extrabold uppercase tracking-wider text-on-surface truncate">
+                    <h2 className="text-xs font-extrabold uppercase tracking-wide text-on-surface truncate">
                       {meta.label}
                     </h2>
                   </div>
-                  <Badge variant={meta.variant} size="sm">
+                  <Badge variant={meta.variant} size="sm" className="shrink-0">
                     {columnOrders.length}
                   </Badge>
                 </div>
@@ -246,7 +277,14 @@ export function KanbanBoard({
                             actorUserId={actorUserId}
                             nowMs={nowMs}
                             isUpdating={isUpdating}
-                            onAdvanceStatus={onTransitionStatus}
+                            onAdvanceStatus={(orderId, nextStatus) => {
+                              const target = orders.find(
+                                (o) => o.id === orderId
+                              );
+                              if (target) {
+                                attemptTransition(target, nextStatus);
+                              }
+                            }}
                             onSelect={onSelectOrder}
                           />
                         ))
@@ -260,6 +298,11 @@ export function KanbanBoard({
           })}
         </div>
       </DragDropContext>
+
+      <AssignDriverModal
+        order={assignDriverOrder}
+        onClose={() => setAssignDriverOrder(null)}
+      />
     </div>
   );
 }

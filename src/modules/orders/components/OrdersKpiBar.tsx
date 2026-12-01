@@ -26,9 +26,12 @@ export function OrdersKpiBar({ orders, totalElements }: OrdersKpiBarProps) {
 
   const metrics: MetricItem[] = [
     {
-      label: "Total del filtro",
+      label: "Pedidos de hoy",
       value: totalElements,
-      hint: `${orders.length} en vista actual`,
+      hint:
+        totalElements === orders.length
+          ? "Registrados hoy"
+          : `${orders.length} en vista actual`,
       icon: "receipt_long",
       toneClass: "bg-primary/10 text-primary",
     },

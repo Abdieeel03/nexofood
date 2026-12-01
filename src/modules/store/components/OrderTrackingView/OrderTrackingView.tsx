@@ -10,6 +10,8 @@ import { TrackingMap } from "@/components/ui/TrackingMap";
 import { getApiErrorMessage, isApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { ORDER_STATUS_META } from "@/lib/order-state-machine";
+import { buildStoreHref } from "@/lib/store-url";
+import { useTrackingStream } from "@/modules/tracking/hooks/use-tracking-stream";
 import { useStoreUi } from "@/stores/store-ui.store";
 import { useOrderTrackingQuery } from "../../queries/use-order-tracking-query";
 import { useStoreMeQuery } from "../../queries/use-store-auth-query";
@@ -34,6 +36,17 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
     error,
     refetch,
   } = useOrderTrackingQuery(slug, orderId, Boolean(user));
+
+  const isOrderActive =
+    tracking?.orderStatus !== "ENTREGADO" &&
+    tracking?.orderStatus !== "CANCELADO";
+
+  const { isConnected: isStreamConnected } = useTrackingStream({
+    scope: "store",
+    slug,
+    orderId,
+    enabled: Boolean(user) && isOrderActive,
+  });
 
   const isAuthError = isError && isApiError(error) && error.status === 401;
 
@@ -110,7 +123,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
             Reintentar
           </Button>
           <Link
-            href={`/store/${encodeURIComponent(slug)}/orders`}
+            href={buildStoreHref(slug, "/orders")}
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-outline-variant text-sm font-bold text-on-surface hover:border-primary"
           >
             Volver a mis pedidos
@@ -125,6 +138,9 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
   const statusMeta = ORDER_STATUS_META[tracking.orderStatus];
   const hasDriverCoords =
     tracking.driverLatitude !== null && tracking.driverLongitude !== null;
+  const hasAssignedDriver = Boolean(
+    tracking.driverId || tracking.driverName || tracking.driverPhone
+  );
 
   return (
     <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-8 space-y-6">
@@ -133,14 +149,14 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
         className="flex items-center gap-1.5 text-xs font-semibold text-on-surface-variant"
       >
         <Link
-          href={`/store/${encodeURIComponent(slug)}`}
+          href={buildStoreHref(slug)}
           className="hover:text-primary transition-colors"
         >
           {tracking.tenantName}
         </Link>
         <Icon name="chevron_right" size={16} />
         <Link
-          href={`/store/${encodeURIComponent(slug)}/orders`}
+          href={buildStoreHref(slug, "/orders")}
           className="hover:text-primary transition-colors"
         >
           Mis pedidos
@@ -168,10 +184,21 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={tracking.trackingActive ? "success" : "neutral"} dot>
-            {tracking.trackingActive
-              ? `En vivo (cada ${tracking.pollIntervalSeconds || 15}s)`
-              : "Seguimiento detenido"}
+          <Badge
+            variant={
+              isOrderActive && (isStreamConnected || tracking.trackingActive)
+                ? "success"
+                : "neutral"
+            }
+            dot
+          >
+            {!isOrderActive
+              ? "Seguimiento finalizado"
+              : isStreamConnected
+                ? "Ubicación en vivo activa"
+                : tracking.trackingActive
+                  ? `En vivo (cada ${tracking.pollIntervalSeconds || 15}s)`
+                  : "Esperando salida del pedido"}
           </Badge>
           <Button
             type="button"
@@ -220,8 +247,8 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
             tracking.orderStatus !== "ENTREGADO" &&
             tracking.orderStatus !== "CANCELADO" && (
               <p className="text-xs text-on-surface-variant">
-                Por privacidad, la ubicación GPS en vivo del repartidor se
-                mostrará en el mapa cuando tu pedido salga en camino.
+                Por privacidad, la ubicación del repartidor se mostrará en el
+                mapa cuando tu pedido salga en camino.
               </p>
             )}
         </section>
@@ -243,7 +270,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
               {tracking.etaMinMinutes !== null &&
                 tracking.etaMaxMinutes !== null && (
                   <div className="flex justify-between gap-3">
-                    <dt className="text-on-surface-variant">Rango ETA</dt>
+                    <dt className="text-on-surface-variant">Tiempo estimado</dt>
                     <dd className="font-bold text-on-surface tabular-nums">
                       {tracking.etaMinMinutes}–{tracking.etaMaxMinutes} min
                     </dd>
@@ -290,7 +317,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
             </dl>
           </section>
 
-          {(tracking.driverName || tracking.driverPhone) && (
+          {hasAssignedDriver ? (
             <section className="rounded-2xl border border-outline-variant/60 bg-surface-card p-5 shadow-level-1 space-y-3">
               <h2 className="text-base font-extrabold text-on-surface flex items-center gap-2">
                 <Icon name="two_wheeler" size={20} className="text-primary" />
@@ -320,7 +347,9 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                 )}
                 {tracking.lastUpdatedAt && (
                   <div className="flex justify-between gap-3">
-                    <dt className="text-on-surface-variant">Último GPS</dt>
+                    <dt className="text-on-surface-variant">
+                      Última actualización
+                    </dt>
                     <dd className="text-xs font-semibold text-on-surface-variant tabular-nums text-right">
                       {formatDateTime(tracking.lastUpdatedAt)}
                     </dd>
@@ -328,10 +357,32 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                 )}
               </dl>
             </section>
+          ) : (
+            isOrderActive && (
+              <section className="rounded-2xl border border-outline-variant/60 bg-surface-card p-5 shadow-level-1 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-base font-extrabold text-on-surface flex items-center gap-2">
+                    <Icon
+                      name="two_wheeler"
+                      size={20}
+                      className="text-on-surface-variant"
+                    />
+                    <span>Esperando un repartidor</span>
+                  </h2>
+                  <Badge variant="warning" size="sm" dot>
+                    Pendiente
+                  </Badge>
+                </div>
+                <p className="text-xs text-on-surface-variant leading-relaxed">
+                  Tu pedido aún no tiene un repartidor asignado. Apenas uno
+                  tome la entrega verás sus datos y ubicación en vivo aquí.
+                </p>
+              </section>
+            )
           )}
 
           <Link
-            href={`/store/${encodeURIComponent(slug)}/orders`}
+            href={buildStoreHref(slug, "/orders")}
             className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-outline-variant bg-surface-card text-sm font-bold text-on-surface hover:border-primary hover:text-primary transition-colors"
           >
             <Icon name="arrow_back" size={18} />

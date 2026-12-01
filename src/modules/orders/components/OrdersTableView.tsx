@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -9,6 +9,7 @@ import { Pagination } from "@/components/ui/Pagination";
 import { formatCurrencyPEN, formatDateTime } from "@/lib/format";
 import {
   DELIVERY_TYPE_META,
+  formatTableLabel,
   getAllowedNextStatuses,
   ORDER_STATUS_META,
 } from "@/lib/order-state-machine";
@@ -19,6 +20,7 @@ import type {
   UserSystemRole,
 } from "@/schemas/common.schema";
 import type { OrderResponse } from "@/schemas/order.schema";
+import { AssignDriverModal } from "./AssignDriverModal";
 
 export interface OrdersTableViewProps {
   pageData?: PageResponse<OrderResponse>;
@@ -56,6 +58,9 @@ export function OrdersTableView({
   onSelectOrder,
   onTransitionStatus,
 }: OrdersTableViewProps) {
+  const [assignDriverOrder, setAssignDriverOrder] =
+    useState<OrderResponse | null>(null);
+
   if (isError) {
     return (
       <Alert
@@ -67,7 +72,7 @@ export function OrdersTableView({
           </Button>
         }
       >
-        {errorMessage || "Error al consultar las órdenes del restaurante."}
+        {errorMessage || "Error al consultar los pedidos del restaurante."}
       </Alert>
     );
   }
@@ -107,11 +112,19 @@ export function OrdersTableView({
       header: "Modalidad",
       render: (order) => {
         const meta = DELIVERY_TYPE_META[order.deliveryType];
+        const tableLabel = formatTableLabel(order.tableNumber);
         return (
           <div className="space-y-1">
-            <Badge variant={meta.variant} size="sm">
-              {meta.label}
-            </Badge>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant={meta.variant} size="sm">
+                {meta.label}
+              </Badge>
+              {tableLabel && (
+                <Badge variant="success" size="sm">
+                  {tableLabel}
+                </Badge>
+              )}
+            </div>
             {order.deliveryType === "DELIVERY" && (
               <p className="text-xs text-on-surface-variant">
                 {order.deliveryStaffName || "Sin repartidor"}
@@ -174,7 +187,17 @@ export function OrdersTableView({
                 variant="secondary"
                 size="sm"
                 disabled={isUpdating}
-                onClick={() => onTransitionStatus(order.id, primaryNext)}
+                onClick={() => {
+                  if (
+                    primaryNext === "EN_CAMINO" &&
+                    order.deliveryType === "DELIVERY" &&
+                    !order.deliveryStaffId
+                  ) {
+                    setAssignDriverOrder(order);
+                    return;
+                  }
+                  onTransitionStatus(order.id, primaryNext);
+                }}
               >
                 {NEXT_LABEL[primaryNext] ?? "Avanzar"}
               </Button>
@@ -218,6 +241,11 @@ export function OrdersTableView({
           onPageChange={onPageChange}
         />
       )}
+
+      <AssignDriverModal
+        order={assignDriverOrder}
+        onClose={() => setAssignDriverOrder(null)}
+      />
     </div>
   );
 }

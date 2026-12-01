@@ -79,7 +79,8 @@ export function AdminUsersView() {
     return (
       <div className="max-w-2xl space-y-4">
         <Alert variant="danger" title="Acceso denegado">
-          Esta sección es exclusiva para administradores globales (SUPERADMIN).
+          Esta sección es exclusiva para administradores generales de la
+          plataforma.
         </Alert>
         <Link
           href="/dashboard"
@@ -118,7 +119,7 @@ export function AdminUsersView() {
           variant={row.systemRole === "SUPERADMIN" ? "primary" : "neutral"}
           size="sm"
         >
-          {row.systemRole}
+          {row.systemRole === "SUPERADMIN" ? "Superadministrador" : "Usuario"}
         </Badge>
       ),
     },
@@ -189,7 +190,7 @@ export function AdminUsersView() {
           href="/admin/plans"
           className="inline-flex items-center gap-2 rounded-xl border border-outline-variant bg-surface-card px-4 py-2 text-xs font-bold text-on-surface hover:bg-surface-container-low transition-colors"
         >
-          Ver planes SaaS
+          Ver planes de suscripción
         </Link>
       </header>
 
@@ -277,8 +278,8 @@ export function AdminUsersView() {
         {targetUser?.isActive ? (
           <Alert variant="warning">
             Al desactivar a <strong>{targetUser.fullName}</strong> (
-            {targetUser.email}), se revocarán de inmediato todos sus tokens de
-            refresco activos.
+            {targetUser.email}), se cerrarán de inmediato todas sus sesiones
+            activas.
           </Alert>
         ) : (
           <p className="text-sm text-on-surface">

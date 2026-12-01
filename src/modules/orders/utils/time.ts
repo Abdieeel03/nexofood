@@ -129,3 +129,29 @@ export function localDateTimeToUtcIso(value: string): string | undefined {
   if (Number.isNaN(parsed.getTime())) return undefined;
   return parsed.toISOString();
 }
+
+/**
+ * Retorna el inicio del día actual (`00:00:00.000` hora local) en formato ISO 8601 UTC.
+ */
+export function startOfTodayLocalUtcIso(now = new Date()): string {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  return start.toISOString();
+}
+
+/**
+ * Retorna el fin del día actual (`23:59:59.999` hora local) en formato ISO 8601 UTC.
+ */
+export function endOfTodayLocalUtcIso(now = new Date()): string {
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  return end.toISOString();
+}
+
+/**
+ * Retorna una clave `YYYY-MM-DD` estable para la fecha local actual.
+ */
+export function getLocalDateKey(now = new Date()): string {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}

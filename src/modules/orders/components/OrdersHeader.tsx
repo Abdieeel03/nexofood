@@ -16,6 +16,8 @@ export interface OrdersHeaderProps {
   canKds: boolean;
   canDeliveries: boolean;
   canTracking: boolean;
+  canDispatch: boolean;
+  canCreateTableOrder: boolean;
 }
 
 export function OrdersHeader({
@@ -28,6 +30,8 @@ export function OrdersHeader({
   canKds,
   canDeliveries,
   canTracking,
+  canDispatch,
+  canCreateTableOrder,
 }: OrdersHeaderProps) {
   return (
     <header className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -47,13 +51,23 @@ export function OrdersHeader({
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5">
+        {canCreateTableOrder && (
+          <Link
+            href="/orders/table"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-primary text-xs font-bold text-on-primary hover:bg-on-primary-fixed-variant transition-colors"
+          >
+            <Icon name="table_restaurant" size={16} />
+            <span>Registrar mesa</span>
+          </Link>
+        )}
+
         {canKds && (
           <Link
             href="/orders/kds"
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-outline-variant bg-surface-card text-xs font-semibold text-on-surface hover:bg-surface-container-low hover:text-primary transition-colors"
           >
             <Icon name="skillet" size={16} />
-            <span>Cocina KDS</span>
+            <span>Pantalla de cocina</span>
           </Link>
         )}
 
@@ -67,6 +81,16 @@ export function OrdersHeader({
           </Link>
         )}
 
+        {canDispatch && (
+          <Link
+            href="/orders/dispatch"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-outline-variant bg-surface-card text-xs font-semibold text-on-surface hover:bg-surface-container-low hover:text-primary transition-colors"
+          >
+            <Icon name="local_shipping" size={16} />
+            <span>Despacho</span>
+          </Link>
+        )}
+
         {canTracking && (
           <Link
             href="/tracking"
@@ -76,6 +100,14 @@ export function OrdersHeader({
             <span>Mapa en vivo</span>
           </Link>
         )}
+
+        <Link
+          href="/orders/history"
+          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-outline-variant bg-surface-card text-xs font-semibold text-on-surface hover:bg-surface-container-low hover:text-primary transition-colors"
+        >
+          <Icon name="history" size={16} />
+          <span>Historial</span>
+        </Link>
 
         <div
           role="group"

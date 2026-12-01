@@ -44,9 +44,20 @@ export function formatDateTime(
 
 /**
  * Formatea una fecha ISO 8601 (solo fecha) en locale `es-PE`.
+ * Para cadenas `YYYY-MM-DD`, construye la fecha en zona horaria local para evitar
+ * desplazamientos de un día hacia atrás al interpretarse como medianoche UTC.
  */
 export function formatDate(value: string | Date | null | undefined): string {
   if (!value) return "—";
+  if (typeof value === "string") {
+    const isoDateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
+    if (isoDateMatch) {
+      const year = Number(isoDateMatch[1]);
+      const monthIndex = Number(isoDateMatch[2]) - 1;
+      const day = Number(isoDateMatch[3]);
+      return dateFormatter.format(new Date(year, monthIndex, day));
+    }
+  }
   const date = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(date.getTime())) return "—";
   return dateFormatter.format(date);

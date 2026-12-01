@@ -207,6 +207,7 @@ export function useCreateProductMutation(tenantId: string) {
     mutationFn: (payload: ProductRequest) => createProduct(tenantId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: catalogKeys.products(tenantId) });
+      queryClient.invalidateQueries({ queryKey: ["inventory", tenantId] });
     },
   });
 }
@@ -227,6 +228,7 @@ export function useUpdateProductMutation(tenantId: string) {
       queryClient.invalidateQueries({
         queryKey: catalogKeys.productDetail(tenantId, variables.productId),
       });
+      queryClient.invalidateQueries({ queryKey: ["inventory", tenantId] });
     },
   });
 }
@@ -247,6 +249,7 @@ export function useUpdateProductAvailabilityMutation(tenantId: string) {
       queryClient.invalidateQueries({
         queryKey: catalogKeys.productDetail(tenantId, variables.productId),
       });
+      queryClient.invalidateQueries({ queryKey: ["inventory", tenantId] });
     },
   });
 }

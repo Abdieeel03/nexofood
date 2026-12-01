@@ -138,6 +138,11 @@ export const productRequestSchema = z.object({
     .min(0.01, "El precio mínimo es 0.01")
     .max(999999.99, "El precio máximo es 999999.99")
     .optional(),
+  cost: z
+    .number({ error: "El costo debe ser numérico" })
+    .min(0, "El costo mínimo es 0.00")
+    .max(999999.99, "El costo máximo es 999999.99")
+    .optional(),
   imageUrl: z
     .string()
     .max(500, "La URL de imagen no puede exceder 500 caracteres")
@@ -227,6 +232,9 @@ export const productResponseSchema = z.object({
   description: z.string().nullable(),
   price: z.number(),
   basePrice: z.number(),
+  cost: z.number().optional().default(0),
+  margin: z.coerce.number().optional().nullable(),
+  marginPercentage: z.coerce.number().optional().nullable(),
   prices: z.array(productPriceResponseSchema),
   imageUrl: z.string().nullable(),
   stock: z.number().int(),
@@ -280,9 +288,18 @@ export const storefrontMenuResponseSchema = z.object({
   logoUrl: z.string().nullable(),
   bannerUrl: z.string().nullable(),
   onlinePaymentsEnabled: z.boolean(),
+  billingEnabled: z.boolean().optional().default(false),
+  allowsReceipt: z.boolean().optional().default(false),
+  allowsInvoice: z.boolean().optional().default(false),
   openingTime: z.string().nullable().optional().default(null),
   closingTime: z.string().nullable().optional().default(null),
   isOpen: z.boolean().optional().default(true),
+  deliveryEnabled: z.boolean().optional().default(true),
+  takeawayEnabled: z.boolean().optional().default(true),
+  dineInEnabled: z.boolean().optional().default(true),
+  defaultDeliveryFee: z.number().nullable().optional().default(null),
+  freeDeliveryMinSubtotal: z.number().nullable().optional().default(null),
+  maxDeliveryFee: z.number().nullable().optional().default(null),
   categories: z.array(storefrontCategoryResponseSchema),
   uncategorizedProducts: z.array(storefrontProductResponseSchema),
 });

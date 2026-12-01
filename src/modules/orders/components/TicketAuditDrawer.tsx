@@ -11,7 +11,9 @@ import { getApiErrorMessage } from "@/lib/api-client";
 import { formatCurrencyPEN, formatDateTime } from "@/lib/format";
 import {
   canCancelOrderBackoffice,
+  DELIVERY_STATUS_META,
   DELIVERY_TYPE_META,
+  formatTableLabel,
   getAllowedNextStatuses,
   ORDER_STATUS_META,
   PAYMENT_STATUS_META,
@@ -20,6 +22,8 @@ import {
   canAssignDriver,
   canViewDeliveries,
   canViewLiveTracking,
+  canViewPaymentsAudit,
+  isSuperAdmin,
 } from "@/lib/permissions";
 import type {
   OrderStatus,
@@ -33,9 +37,13 @@ import {
 } from "../queries/use-saas-orders-query";
 import {
   useAssignOrderDriverMutation,
+  useReleasePendingOrderMutation,
   useUpdateOrderStatusMutation,
 } from "../mutations/use-order-mutations";
+import { AssignDriverModal } from "./AssignDriverModal";
+import { downloadReceiptPdf } from "@/modules/billing/lib/download-receipt-pdf";
 import { CancelOrderDialog } from "./CancelOrderDialog";
+import { NavigationLinksButton } from "./NavigationLinksButton";
 
 export interface TicketAuditDrawerProps {
   tenantId: string | undefined;
@@ -71,9 +79,14 @@ function TicketAuditDrawerInner({
   onClose,
 }: TicketAuditDrawerProps) {
   const isOpen = Boolean(orderId && tenantId);
+  const showPaymentAudit = canViewPaymentsAudit(activeRole, systemRole);
 
   const detailQuery = useOrderDetailQuery(tenantId, orderId, isOpen);
-  const paymentQuery = useOrderPaymentQuery(tenantId, orderId, isOpen);
+  const paymentQuery = useOrderPaymentQuery(
+    tenantId,
+    orderId,
+    isOpen && showPaymentAudit
+  );
 
   const order = detailQuery.data ?? null;
   const canAssign = Boolean(
@@ -87,11 +100,15 @@ function TicketAuditDrawerInner({
   const driversQuery = useActiveDriversQuery(tenantId, isOpen && canAssign);
   const updateStatusMutation = useUpdateOrderStatusMutation(tenantId);
   const assignDriverMutation = useAssignOrderDriverMutation(tenantId);
+  const releasePendingMutation = useReleasePendingOrderMutation(tenantId);
 
   const [driverOverride, setDriverOverride] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false);
+  const [confirmReleaseOpen, setConfirmReleaseOpen] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [assignDriverModalOpen, setAssignDriverModalOpen] = useState(false);
 
   const driverSelectId = useId();
   const itemsCaptionId = useId();
@@ -122,6 +139,17 @@ function TicketAuditDrawerInner({
 
   const handleStatusChange = (nextStatus: OrderStatus) => {
     if (!order) return;
+    if (
+      nextStatus === "EN_CAMINO" &&
+      order.deliveryType === "DELIVERY" &&
+      !order.deliveryStaffId
+    ) {
+      setActionError(null);
+      setActionSuccess(null);
+      setAssignDriverModalOpen(true);
+      return;
+    }
+
     setActionError(null);
     setActionSuccess(null);
 
@@ -154,6 +182,40 @@ function TicketAuditDrawerInner({
     : false;
 
   const payment = paymentQuery.data ?? null;
+
+  const isBackofficeManager =
+    isSuperAdmin(systemRole) ||
+    activeRole === "OWNER" ||
+    activeRole === "ADMIN";
+
+  const allowReleasePending = Boolean(
+    order &&
+      isBackofficeManager &&
+      order.status === "PENDIENTE" &&
+      !paymentQuery.isLoading &&
+      payment?.status !== "APPROVED"
+  );
+
+  const handleReleasePending = () => {
+    if (!order) return;
+    setActionError(null);
+    setActionSuccess(null);
+
+    releasePendingMutation.mutate(
+      { orderId: order.id },
+      {
+        onSuccess: (updated) => {
+          setConfirmReleaseOpen(false);
+          setActionSuccess(
+            `Reserva liberada exitosamente. El stock del pedido ${updated.orderNumber} fue restaurado y pasó a estado "${ORDER_STATUS_META[updated.status].label}".`
+          );
+        },
+        onError: (err) => {
+          setActionError(getApiErrorMessage(err));
+        },
+      }
+    );
+  };
 
   return (
     <>
@@ -239,36 +301,91 @@ function TicketAuditDrawerInner({
                 >
                   {DELIVERY_TYPE_META[order.deliveryType].label}
                 </Badge>
+                {formatTableLabel(order.tableNumber) && (
+                  <Badge variant="success" size="md">
+                    {formatTableLabel(order.tableNumber)}
+                  </Badge>
+                )}
+                {order.deliveryStatus && (
+                  <Badge
+                    variant={DELIVERY_STATUS_META[order.deliveryStatus].variant}
+                    size="md"
+                    dot
+                  >
+                    {DELIVERY_STATUS_META[order.deliveryStatus].label}
+                  </Badge>
+                )}
+                {order.receiptNumber && (
+                  <Badge variant="success" size="md">
+                    {order.billingType === "FACTURA" ? "Factura" : "Boleta"} {order.receiptNumber}
+                  </Badge>
+                )}
+                {order.dni && (
+                  <Badge variant="neutral" size="md">
+                    DNI {order.dni}
+                  </Badge>
+                )}
                 {order.ruc && (
                   <Badge variant="neutral" size="md">
-                    RUC {order.ruc}
+                    RUC {order.ruc}{order.businessName ? ` · ${order.businessName}` : ""}
                   </Badge>
                 )}
               </div>
 
-              {order.deliveryType === "DELIVERY" &&
-                (canViewLiveTracking(activeRole, systemRole) ||
-                  canViewDeliveries(activeRole, systemRole)) && (
-                  <Link
-                    href={
-                      canViewLiveTracking(activeRole, systemRole)
-                        ? `/tracking?orderId=${order.id}`
-                        : "/orders/deliveries"
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  isLoading={downloadingPdf}
+                  icon="picture_as_pdf"
+                  onClick={async () => {
+                    setActionError(null);
+                    setDownloadingPdf(true);
+                    try {
+                      const resolvedTenantId = tenantId ?? order.tenantId;
+                      const file = `${order.receiptNumber || order.orderNumber}.pdf`;
+                      await downloadReceiptPdf(
+                        `/tenants/${encodeURIComponent(resolvedTenantId)}/orders/${encodeURIComponent(order.id)}/receipt.pdf`,
+                        file
+                      );
+                    } catch (err) {
+                      setActionError(getApiErrorMessage(err, "No se pudo descargar el ticket PDF."));
+                    } finally {
+                      setDownloadingPdf(false);
                     }
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary/20 transition-colors"
-                  >
-                    <Icon name="share_location" size={16} />
-                    <span>
-                      {canViewLiveTracking(activeRole, systemRole)
-                        ? "Ver seguimiento en vivo"
-                        : "Ir a Mis Entregas"}
-                    </span>
-                  </Link>
-                )}
+                  }}
+                >
+                  {order.receiptNumber ? "Descargar Comprobante PDF" : "Nota de Pedido PDF"}
+                </Button>
+                {order.deliveryType === "DELIVERY" &&
+                  (canViewLiveTracking(activeRole, systemRole) ||
+                    canViewDeliveries(activeRole, systemRole)) && (
+                    <Link
+                      href={
+                        canViewLiveTracking(activeRole, systemRole)
+                          ? `/tracking?orderId=${order.id}`
+                          : "/orders/deliveries"
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary/20 transition-colors"
+                    >
+                      <Icon name="share_location" size={16} />
+                      <span>
+                        {canViewLiveTracking(activeRole, systemRole)
+                          ? "Ver seguimiento en vivo"
+                          : "Ir a Mis Entregas"}
+                      </span>
+                    </Link>
+                  )}
+              </div>
             </div>
 
             {/* Datos del cliente, entrega y ETA */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div
+              className={`grid grid-cols-1 ${
+                showPaymentAudit ? "md:grid-cols-2" : ""
+              } gap-4`}
+            >
               <section
                 aria-label="Información del cliente y entrega"
                 className="rounded-2xl border border-outline-variant/60 bg-surface-card p-4 space-y-2.5"
@@ -314,10 +431,19 @@ function TicketAuditDrawerInner({
                       </dd>
                     </div>
                   )}
+                  {order.deliveryType === "DELIVERY" && (
+                    <div className="pt-1">
+                      <NavigationLinksButton
+                        latitude={order.deliveryLatitude}
+                        longitude={order.deliveryLongitude}
+                        address={order.deliveryAddress}
+                      />
+                    </div>
+                  )}
                   {order.etaMessage && (
                     <div className="pt-1 border-t border-outline-variant/40">
                       <dt className="text-xs font-semibold text-on-surface-variant">
-                        Estimación logística (ETA)
+                        Tiempo estimado de entrega
                       </dt>
                       <dd className="mt-0.5 text-sm font-semibold text-primary">
                         {order.etaMessage}
@@ -349,6 +475,7 @@ function TicketAuditDrawerInner({
               </section>
 
               {/* Información de Pago */}
+              {showPaymentAudit && (
               <section
                 aria-label="Auditoría de pago"
                 className="rounded-2xl border border-outline-variant/60 bg-surface-card p-4 space-y-2.5"
@@ -401,7 +528,7 @@ function TicketAuditDrawerInner({
                     </div>
                     {payment.mpPaymentId && (
                       <div className="flex justify-between gap-2 text-xs">
-                        <dt className="text-on-surface-variant">ID Pago MP</dt>
+                        <dt className="text-on-surface-variant">N° de pago MP</dt>
                         <dd className="font-mono text-on-surface">
                           {payment.mpPaymentId}
                         </dd>
@@ -409,7 +536,7 @@ function TicketAuditDrawerInner({
                     )}
                     {payment.mpOrderId && (
                       <div className="flex justify-between gap-2 text-xs">
-                        <dt className="text-on-surface-variant">ID Orden MP</dt>
+                        <dt className="text-on-surface-variant">N° de orden MP</dt>
                         <dd className="font-mono text-on-surface truncate max-w-[180px]">
                           {payment.mpOrderId}
                         </dd>
@@ -444,6 +571,7 @@ function TicketAuditDrawerInner({
                   </dl>
                 )}
               </section>
+              )}
             </div>
 
             {order.notes && (
@@ -452,10 +580,10 @@ function TicketAuditDrawerInner({
               </Alert>
             )}
 
-            {/* Snapshot Fiscal de Ítems */}
-            <section aria-label="Detalle fiscal de ítems" className="space-y-3">
+            {/* Detalle de productos e impuestos */}
+            <section aria-label="Detalle de productos e impuestos" className="space-y-3">
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-on-surface-variant">
-                Snapshot Fiscal de Ítems
+                Detalle de productos e impuestos
               </h3>
               <div
                 tabIndex={0}
@@ -532,7 +660,7 @@ function TicketAuditDrawerInner({
 
               <div className="rounded-2xl border border-outline-variant/70 bg-surface-container-low/50 p-4 space-y-1.5 text-sm">
                 <div className="flex justify-between text-on-surface-variant">
-                  <span>Subtotal imponible</span>
+                  <span>Subtotal sin impuestos</span>
                   <span className="font-semibold text-on-surface tabular-nums">
                     {formatCurrencyPEN(order.subtotal)}
                   </span>
@@ -635,7 +763,7 @@ function TicketAuditDrawerInner({
                 {(driversQuery.data?.length ?? 0) === 0 &&
                   !driversQuery.isLoading && (
                     <p className="text-xs text-on-surface-variant">
-                      No hay miembros activos con rol <code>REPARTIDOR</code>{" "}
+                      No hay miembros activos con rol repartidor{" "}
                       en el restaurante.{" "}
                       <Link
                         href="/employees"
@@ -649,7 +777,9 @@ function TicketAuditDrawerInner({
             )}
 
             {/* Transiciones de Estado y Cancelación */}
-            {(allowedTransitions.length > 0 || allowCancel) && (
+            {(allowedTransitions.length > 0 ||
+              allowCancel ||
+              allowReleasePending) && (
               <section
                 aria-label="Acciones de estado"
                 className="rounded-2xl border border-outline-variant/70 bg-surface-container-low/40 p-4 flex flex-wrap items-center justify-between gap-3"
@@ -662,6 +792,7 @@ function TicketAuditDrawerInner({
                       variant="primary"
                       size="sm"
                       isLoading={updateStatusMutation.isPending}
+                      disabled={releasePendingMutation.isPending}
                       onClick={() => handleStatusChange(nextStatus)}
                     >
                       {TRANSITION_BUTTON_TEXT[nextStatus] ??
@@ -670,24 +801,58 @@ function TicketAuditDrawerInner({
                   ))}
                 </div>
 
-                {allowCancel && (
-                  <Button
-                    type="button"
-                    variant="danger"
-                    size="sm"
-                    icon="cancel"
-                    iconPosition="left"
-                    disabled={updateStatusMutation.isPending}
-                    onClick={() => setConfirmCancelOpen(true)}
-                  >
-                    Cancelar pedido
-                  </Button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {allowReleasePending && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      icon="inventory_2"
+                      iconPosition="left"
+                      title="Liberar stock del pedido"
+                      disabled={
+                        updateStatusMutation.isPending ||
+                        releasePendingMutation.isPending
+                      }
+                      onClick={() => setConfirmReleaseOpen(true)}
+                    >
+                      Liberar reserva
+                    </Button>
+                  )}
+
+                  {allowCancel && (
+                    <Button
+                      type="button"
+                      variant="danger"
+                      size="sm"
+                      icon="cancel"
+                      iconPosition="left"
+                      disabled={
+                        updateStatusMutation.isPending ||
+                        releasePendingMutation.isPending
+                      }
+                      onClick={() => setConfirmCancelOpen(true)}
+                    >
+                      Cancelar pedido
+                    </Button>
+                  )}
+                </div>
               </section>
             )}
           </div>
         )}
       </Dialog>
+
+      <AssignDriverModal
+        order={assignDriverModalOpen ? order : null}
+        tenantId={tenantId}
+        onClose={() => setAssignDriverModalOpen(false)}
+        onSuccess={(updated) => {
+          setActionSuccess(
+            `Repartidor asignado y estado actualizado a "${ORDER_STATUS_META[updated.status].label}".`
+          );
+        }}
+      />
 
       <CancelOrderDialog
         order={confirmCancelOpen ? order : null}
@@ -700,6 +865,63 @@ function TicketAuditDrawerInner({
         onClose={() => setConfirmCancelOpen(false)}
         onConfirm={() => handleStatusChange("CANCELADO")}
       />
+
+      <Dialog
+        open={Boolean(confirmReleaseOpen && order)}
+        onClose={() => setConfirmReleaseOpen(false)}
+        closedby={releasePendingMutation.isPending ? "none" : "closerequest"}
+        size="sm"
+        title={
+          order
+            ? `Liberar reserva de ${order.orderNumber}`
+            : "Liberar stock del pedido"
+        }
+        description="Liberar stock del pedido pendiente sin pago aprobado y devolver las unidades al inventario disponible."
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              autoFocus
+              disabled={releasePendingMutation.isPending}
+              onClick={() => setConfirmReleaseOpen(false)}
+            >
+              Volver
+            </Button>
+            {order && (
+              <Button
+                type="button"
+                variant="primary"
+                size="sm"
+                isLoading={releasePendingMutation.isPending}
+                icon="inventory_2"
+                iconPosition="left"
+                onClick={handleReleasePending}
+              >
+                Liberar stock del pedido
+              </Button>
+            )}
+          </>
+        }
+      >
+        {order && (
+          <div className="space-y-4">
+            <Alert variant="warning" title="Restauración inmediata de stock">
+              El pedido <strong>{order.orderNumber}</strong> continúa en estado{" "}
+              <strong>Pendiente</strong> sin un pago aprobado. Al confirmar, el
+              pedido pasará a <strong>Cancelado</strong> y se restaurará de
+              inmediato el stock del pedido.
+            </Alert>
+
+            {confirmReleaseOpen && releasePendingMutation.isError && (
+              <Alert variant="danger" title="No se pudo liberar la reserva">
+                {getApiErrorMessage(releasePendingMutation.error)}
+              </Alert>
+            )}
+          </div>
+        )}
+      </Dialog>
     </>
   );
 }

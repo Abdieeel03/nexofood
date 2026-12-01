@@ -25,9 +25,11 @@ export interface OrdersFiltersBarProps {
   viewMode: "kanban" | "table";
   showCanceledInKanban: boolean;
   onToggleShowCanceled: (show: boolean) => void;
+  excludeDelivery?: boolean;
 }
 
-const DELIVERY_TYPES: DeliveryType[] = ["DELIVERY", "TAKEAWAY", "DINE_IN"];
+const ALL_DELIVERY_TYPES: DeliveryType[] = ["DELIVERY", "TAKEAWAY", "DINE_IN"];
+const NON_DELIVERY_TYPES: DeliveryType[] = ["DINE_IN", "TAKEAWAY"];
 const ORDER_STATUSES: OrderStatus[] = [
   "PENDIENTE",
   "EN_PREPARACION",
@@ -44,7 +46,11 @@ export function OrdersFiltersBar({
   viewMode,
   showCanceledInKanban,
   onToggleShowCanceled,
+  excludeDelivery = false,
 }: OrdersFiltersBarProps) {
+  const deliveryTypeOptions = excludeDelivery
+    ? NON_DELIVERY_TYPES
+    : ALL_DELIVERY_TYPES;
   const [draft, setDraft] = useState<OrdersFilterValues>(filters);
   const [dateError, setDateError] = useState<string | null>(null);
 
@@ -115,8 +121,10 @@ export function OrdersFiltersBar({
               }
               className="h-10 rounded-xl border border-outline-variant bg-surface-container-low px-3 text-sm text-on-surface"
             >
-              <option value="ALL">Todas las modalidades</option>
-              {DELIVERY_TYPES.map((type) => (
+              <option value="ALL">
+                {excludeDelivery ? "Salón y Para llevar" : "Todas las modalidades"}
+              </option>
+              {deliveryTypeOptions.map((type) => (
                 <option key={type} value={type}>
                   {DELIVERY_TYPE_META[type].label}
                 </option>
@@ -254,7 +262,9 @@ export function OrdersFiltersBar({
       {viewMode === "kanban" && filters.status !== "CANCELADO" && (
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-outline-variant/40">
           <p className="text-xs text-on-surface-variant">
-            Arrastra tarjetas entre columnas permitidas o audita cada ticket para asignar repartidor y revisar pago.
+            {excludeDelivery
+              ? 'Vista de mesero (solo pedidos en salón y para llevar). Solo puedes pasar pedidos de "Listo para entrega" a "Entregado".'
+              : "Arrastra tarjetas entre columnas permitidas o audita cada ticket para asignar repartidor y revisar pago."}
           </p>
           <div className="inline-flex items-center gap-2">
             <input

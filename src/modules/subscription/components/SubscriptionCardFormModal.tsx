@@ -17,8 +17,10 @@ import {
 import { cleanPayload } from "@/schemas/common.schema";
 import {
   subscriptionCheckoutResponseSchema,
+  subscriptionResponseSchema,
   type SubscriptionCheckoutResponse,
   type SubscriptionPlanResponse,
+  type SubscriptionResponse,
 } from "@/schemas/subscription.schema";
 
 const inputClass =
@@ -40,10 +42,15 @@ export interface SubscriptionCardFormModalProps {
   plan: SubscriptionPlanResponse | null;
   publicKey: string;
   defaultEmail: string;
+  mode?: "checkout" | "trial";
   isTrialUpgrade?: boolean;
   onClose: () => void;
-  onCheckoutSuccess: (
+  onCheckoutSuccess?: (
     checkout: SubscriptionCheckoutResponse,
+    plan: SubscriptionPlanResponse
+  ) => Promise<void> | void;
+  onTrialSuccess?: (
+    subscription: SubscriptionResponse,
     plan: SubscriptionPlanResponse
   ) => Promise<void> | void;
   onFallbackRedirect?: (
@@ -57,11 +64,16 @@ interface SubscriptionCardFormContentProps {
   plan: SubscriptionPlanResponse;
   publicKey: string;
   defaultEmail: string;
+  mode: "checkout" | "trial";
   isTrialUpgrade: boolean;
   onClose: () => void;
   onBusyChange: (busy: boolean) => void;
-  onCheckoutSuccess: (
+  onCheckoutSuccess?: (
     checkout: SubscriptionCheckoutResponse,
+    plan: SubscriptionPlanResponse
+  ) => Promise<void> | void;
+  onTrialSuccess?: (
+    subscription: SubscriptionResponse,
     plan: SubscriptionPlanResponse
   ) => Promise<void> | void;
   onFallbackRedirect?: (
@@ -84,10 +96,12 @@ function SubscriptionCardFormContent({
   plan,
   publicKey,
   defaultEmail,
+  mode,
   isTrialUpgrade,
   onClose,
   onBusyChange,
   onCheckoutSuccess,
+  onTrialSuccess,
   onFallbackRedirect,
   isRedirectPending,
 }: SubscriptionCardFormContentProps) {
@@ -128,7 +142,7 @@ function SubscriptionCardFormContent({
 
       if (!token) {
         setFormError(
-          "No se pudo tokenizar tu tarjeta. Verifica el número, fecha de vencimiento, CVV y documento."
+          "No se pudieron validar los datos de tu tarjeta. Verifica el número, fecha de vencimiento, código de seguridad y documento."
         );
         return;
       }
@@ -147,22 +161,36 @@ function SubscriptionCardFormContent({
       onBusyChange(true);
 
       try {
-        const checkout = await apiClient.post<SubscriptionCheckoutResponse>(
-          "/subscriptions/checkout",
-          cleanPayload({
-            planId: plan.id,
-            cardTokenId: token,
-            payerEmail: email,
-          }),
-          { schema: subscriptionCheckoutResponseSchema }
-        );
-
-        await onCheckoutSuccess(checkout, plan);
+        if (mode === "trial") {
+          const subscription = await apiClient.post<SubscriptionResponse>(
+            "/subscriptions",
+            cleanPayload({
+              planId: plan.id,
+              cardTokenId: token,
+              payerEmail: email,
+            }),
+            { schema: subscriptionResponseSchema }
+          );
+          await onTrialSuccess?.(subscription, plan);
+        } else {
+          const checkout = await apiClient.post<SubscriptionCheckoutResponse>(
+            "/subscriptions/checkout",
+            cleanPayload({
+              planId: plan.id,
+              cardTokenId: token,
+              payerEmail: email,
+            }),
+            { schema: subscriptionCheckoutResponseSchema }
+          );
+          await onCheckoutSuccess?.(checkout, plan);
+        }
       } catch (err) {
         setFormError(
           getApiErrorMessage(
             err,
-            "No se pudo procesar el cobro con tu tarjeta. Verifica los datos o intenta con otra tarjeta."
+            mode === "trial"
+              ? "No se pudo autorizar tu tarjeta para iniciar la prueba gratuita. Verifica los datos o intenta con otra tarjeta."
+              : "No se pudo procesar el cobro con tu tarjeta. Verifica los datos o intenta con otra tarjeta."
           )
         );
       } finally {
@@ -171,7 +199,7 @@ function SubscriptionCardFormContent({
         onBusyChange(false);
       }
     },
-    [onBusyChange, onCheckoutSuccess, plan]
+    [mode, onBusyChange, onCheckoutSuccess, onTrialSuccess, plan]
   );
 
   useEffect(() => {
@@ -425,14 +453,23 @@ function SubscriptionCardFormContent({
               : `Hasta ${plan.maxProducts} productos activos`}
           </span>
           <Badge variant="success" size="sm">
-            Sin cuenta MP requerida
+            Sin cuenta de Mercado Pago requerida
           </Badge>
         </div>
-        {isTrialUpgrade && (
+        {mode === "trial" ? (
           <p className="text-xs font-medium text-on-primary-fixed bg-surface-card/70 rounded-lg px-3 py-2 border border-primary/15">
-            Tu prueba gratuita seguirá vigente y el primer cobro se diferirá al
-            finalizar tu período de prueba.
+            Prueba gratuita de <strong>{plan.trialDays} días</strong>. No se te
+            cobrará hoy; el primer cobro de{" "}
+            <strong>{formatCurrencyPEN(plan.price)}</strong> se realizará
+            automáticamente al finalizar la prueba si no cancelas antes.
           </p>
+        ) : (
+          isTrialUpgrade && (
+            <p className="text-xs font-medium text-on-primary-fixed bg-surface-card/70 rounded-lg px-3 py-2 border border-primary/15">
+              Tu prueba gratuita seguirá vigente y el primer cobro se diferirá al
+              finalizar tu período de prueba.
+            </p>
+          )
         )}
       </div>
 
@@ -662,8 +699,8 @@ function SubscriptionCardFormContent({
             className="text-primary shrink-0 mt-0.5"
           />
           <span>
-            Pago procesado con cifrado PCI-DSS por Mercado Pago. NexoFood no
-            almacena los datos de tu tarjeta.
+            Pago procesado de forma segura y cifrada por Mercado Pago. NexoFood
+            no almacena los datos de tu tarjeta.
           </span>
         </div>
 
@@ -686,18 +723,22 @@ function SubscriptionCardFormContent({
             isLoading={isSubmitting || isTokenizing}
           >
             {isSubmitting
-              ? "Activando suscripción..."
+              ? mode === "trial"
+                ? "Activando prueba gratuita..."
+                : "Activando suscripción..."
               : isTokenizing
                 ? "Validando tarjeta..."
-                : isTrialUpgrade
-                  ? `Autorizar tarjeta (${formatCurrencyPEN(plan.price)})`
-                  : `Suscribirse · ${formatCurrencyPEN(plan.price)}`}
+                : mode === "trial"
+                  ? `Iniciar prueba gratis (${plan.trialDays} días)`
+                  : isTrialUpgrade
+                    ? `Autorizar tarjeta (${formatCurrencyPEN(plan.price)})`
+                    : `Suscribirse · ${formatCurrencyPEN(plan.price)}`}
           </Button>
         </div>
       </form>
 
-      {/* Enlace alternativo a cuenta de Mercado Pago */}
-      {onFallbackRedirect && (
+      {/* Enlace alternativo a cuenta de Mercado Pago (solo para checkout pagado) */}
+      {mode === "checkout" && onFallbackRedirect && (
         <div className="pt-3 border-t border-outline-variant/40 text-center">
           <button
             type="button"
@@ -731,9 +772,11 @@ export function SubscriptionCardFormModal({
   plan,
   publicKey,
   defaultEmail,
+  mode = "checkout",
   isTrialUpgrade = false,
   onClose,
   onCheckoutSuccess,
+  onTrialSuccess,
   onFallbackRedirect,
   isRedirectPending = false,
 }: SubscriptionCardFormModalProps) {
@@ -755,21 +798,29 @@ export function SubscriptionCardFormModal({
       size="md"
       title={
         plan
-          ? `Pagar suscripción · ${plan.name}`
+          ? mode === "trial"
+            ? `Iniciar prueba gratuita · ${plan.name}`
+            : `Pagar suscripción · ${plan.name}`
           : "Pagar suscripción con tarjeta"
       }
-      description="Ingresa los datos de cualquier tarjeta de crédito o débito para activar tu plan al instante."
+      description={
+        mode === "trial" && plan
+          ? `Registra tu tarjeta para activar ${plan.trialDays} días de prueba gratuita. No se realizará ningún cobro hoy.`
+          : "Ingresa los datos de cualquier tarjeta de crédito o débito para activar tu plan al instante."
+      }
     >
       {isDialogOpen && plan && (
         <SubscriptionCardFormContent
-          key={`${plan.id}-${publicKey}`}
+          key={`${plan.id}-${publicKey}-${mode}`}
           plan={plan}
           publicKey={publicKey}
           defaultEmail={defaultEmail}
+          mode={mode}
           isTrialUpgrade={isTrialUpgrade}
           onClose={handleClose}
           onBusyChange={setIsCardBusy}
           onCheckoutSuccess={onCheckoutSuccess}
+          onTrialSuccess={onTrialSuccess}
           onFallbackRedirect={onFallbackRedirect}
           isRedirectPending={isRedirectPending}
         />

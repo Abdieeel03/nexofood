@@ -1,19 +1,26 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useSyncExternalStore } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Icon } from "@/components/ui/Icon";
 import { getInitials } from "@/lib/format";
+import { buildStoreHref } from "@/lib/store-url";
 import type { UserProfileResponse } from "@/schemas/auth.schema";
+import type { TenantResponse } from "@/schemas/tenant.schema";
+
+const emptySubscribe = () => () => {};
 
 interface SideMenuProps {
   id: string;
   isOpen: boolean;
   onClose: () => void;
   user: UserProfileResponse | null;
+  tenant: TenantResponse | null;
   activeSlug: string | null;
   isLoggingOut: boolean;
   onOpenAuth: () => void;
+  onOpenShare: () => void;
   onLogout: () => void;
 }
 
@@ -22,13 +29,36 @@ export const SideMenu: React.FC<SideMenuProps> = ({
   isOpen,
   onClose,
   user,
+  tenant,
   activeSlug,
   isLoggingOut,
   onOpenAuth,
+  onOpenShare,
   onLogout,
 }) => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
+  const hasMounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+
+  const storeHref = activeSlug
+    ? hasMounted
+      ? buildStoreHref(activeSlug)
+      : `/store/${encodeURIComponent(activeSlug)}`
+    : "/";
+  const ordersHref = activeSlug
+    ? hasMounted
+      ? buildStoreHref(activeSlug, "/orders")
+      : `/store/${encodeURIComponent(activeSlug)}/orders`
+    : "/orders";
+  const accountHref = activeSlug
+    ? hasMounted
+      ? buildStoreHref(activeSlug, "/account")
+      : `/store/${encodeURIComponent(activeSlug)}/account`
+    : "/account";
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -81,9 +111,39 @@ export const SideMenu: React.FC<SideMenuProps> = ({
                 <p className="text-xs text-white/85 truncate">{user.email}</p>
               </div>
             </div>
+          ) : tenant ? (
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-white/20 overflow-hidden flex items-center justify-center shrink-0">
+                {tenant.logoUrl ? (
+                  <Image
+                    src={tenant.logoUrl}
+                    alt={tenant.name}
+                    width={40}
+                    height={40}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="font-extrabold text-base">
+                    {tenant.name.charAt(0).toUpperCase()}
+                  </span>
+                )}
+              </div>
+              <div className="min-w-0">
+                <p className="font-extrabold text-base tracking-tight truncate">
+                  {tenant.name}
+                </p>
+                <p className="text-[11px] text-white/80">Pedidos en línea</p>
+              </div>
+            </div>
           ) : (
             <div className="flex items-center gap-2.5">
-              <Icon name="restaurant" size={24} fill />
+              <Image
+                src="/images/nexofood-logo.png"
+                alt=""
+                width={28}
+                height={28}
+                className="w-7 h-7 rounded-lg object-contain shrink-0"
+              />
               <span className="font-extrabold text-lg tracking-tight">
                 NexoFood
               </span>
@@ -102,38 +162,42 @@ export const SideMenu: React.FC<SideMenuProps> = ({
 
         <nav className="flex-1 flex flex-col justify-between py-4 overflow-y-auto">
           <ul className="flex flex-col gap-1 px-3">
-            <li>
-              <Link
-                href="/store"
-                onClick={onClose}
-                className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-on-surface hover:bg-mint-subtle hover:text-primary transition-colors"
-              >
-                <Icon name="search" size={20} className="text-primary" />
-                <span>Buscar restaurante</span>
-              </Link>
-            </li>
-
             {activeSlug && (
-              <li>
-                <Link
-                  href={`/store/${encodeURIComponent(activeSlug)}`}
-                  onClick={onClose}
-                  className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-on-surface hover:bg-mint-subtle hover:text-primary transition-colors"
-                >
-                  <Icon
-                    name="restaurant_menu"
-                    size={20}
-                    className="text-primary"
-                  />
-                  <span>Menú del restaurante</span>
-                </Link>
-              </li>
+              <>
+                <li>
+                  <Link
+                    href={storeHref}
+                    onClick={onClose}
+                    className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-on-surface hover:bg-mint-subtle hover:text-primary transition-colors"
+                  >
+                    <Icon
+                      name="restaurant_menu"
+                      size={20}
+                      className="text-primary"
+                    />
+                    <span>Carta del restaurante</span>
+                  </Link>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenShare();
+                    }}
+                    className="w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-on-surface hover:bg-mint-subtle hover:text-primary transition-colors cursor-pointer text-left"
+                  >
+                    <Icon name="share" size={20} className="text-primary" />
+                    <span>Compartir local</span>
+                  </button>
+                </li>
+              </>
             )}
 
             {activeSlug && user && (
               <li>
                 <Link
-                  href={`/store/${encodeURIComponent(activeSlug)}/orders`}
+                  href={ordersHref}
                   onClick={onClose}
                   className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-on-surface hover:bg-mint-subtle hover:text-primary transition-colors"
                 >
@@ -150,11 +214,7 @@ export const SideMenu: React.FC<SideMenuProps> = ({
             {user && (
               <li>
                 <Link
-                  href={
-                    activeSlug
-                      ? `/store/${encodeURIComponent(activeSlug)}/account`
-                      : "/store/account"
-                  }
+                  href={accountHref}
                   onClick={onClose}
                   className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-on-surface hover:bg-mint-subtle hover:text-primary transition-colors"
                 >
@@ -163,17 +223,6 @@ export const SideMenu: React.FC<SideMenuProps> = ({
                 </Link>
               </li>
             )}
-
-            <li className="pt-2 mt-2 border-t border-outline-variant/40">
-              <Link
-                href="/"
-                onClick={onClose}
-                className="flex items-center gap-3 px-3.5 py-3 rounded-xl text-sm font-semibold text-on-surface-variant hover:bg-surface-container-low hover:text-primary transition-colors"
-              >
-                <Icon name="storefront" size={20} className="text-primary" />
-                <span>Panel SaaS para restaurantes</span>
-              </Link>
-            </li>
           </ul>
 
           <div className="p-4 border-t border-outline-variant/40">
@@ -202,7 +251,7 @@ export const SideMenu: React.FC<SideMenuProps> = ({
                 className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-bold text-sm bg-secondary-container text-on-secondary hover:bg-secondary-accent transition-colors cursor-pointer"
               >
                 <Icon name="login" size={18} />
-                <span>Iniciar sesión</span>
+                <span>Ingresar o registrarse</span>
               </button>
             ) : (
               <Link
@@ -211,7 +260,7 @@ export const SideMenu: React.FC<SideMenuProps> = ({
                 className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-bold text-sm bg-primary text-on-primary hover:bg-on-primary-fixed-variant transition-colors"
               >
                 <Icon name="login" size={18} />
-                <span>Iniciar sesión</span>
+                <span>Ingresar</span>
               </Link>
             )}
           </div>

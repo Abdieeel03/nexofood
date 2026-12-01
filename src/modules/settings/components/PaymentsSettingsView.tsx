@@ -17,6 +17,8 @@ import {
   canViewPaymentsAudit,
   getDefaultRoleHomePath,
 } from "@/lib/permissions";
+import { scrollToFeedbackTop } from "@/lib/scroll-to-top";
+import { buildStoreDisplayUrl } from "@/lib/store-url";
 import { EmptyState } from "@/modules/app/components/EmptyState";
 import { useSessionTenant } from "@/modules/app/components/SessionTenantProvider";
 import {
@@ -135,6 +137,7 @@ export function PaymentsSettingsView({
           "No pudimos iniciar la conexión con Mercado Pago."
         ),
       });
+      scrollToFeedbackTop();
     },
   });
 
@@ -153,6 +156,7 @@ export function PaymentsSettingsView({
         type: "success",
         message: "La cuenta de Mercado Pago fue desvinculada.",
       });
+      scrollToFeedbackTop();
     },
     onError: (err) => {
       setDisconnectOpen(false);
@@ -163,6 +167,7 @@ export function PaymentsSettingsView({
           "No pudimos desvincular la cuenta de Mercado Pago."
         ),
       });
+      scrollToFeedbackTop();
     },
   });
 
@@ -297,6 +302,7 @@ export function PaymentsSettingsView({
       {!dismissCallbackBanner && mpParam === "connected" && (
         <Alert
           variant="success"
+          autoScroll
           title="Cuenta vinculada correctamente"
           onDismiss={() => setDismissCallbackBanner(true)}
         >
@@ -308,6 +314,7 @@ export function PaymentsSettingsView({
       {!dismissCallbackBanner && mpParam === "error" && (
         <Alert
           variant="danger"
+          autoScroll
           title="No se completó la vinculación con Mercado Pago"
           onDismiss={() => setDismissCallbackBanner(true)}
         >
@@ -317,7 +324,11 @@ export function PaymentsSettingsView({
       )}
 
       {feedback && (
-        <Alert variant={feedback.type} onDismiss={() => setFeedback(null)}>
+        <Alert
+          variant={feedback.type}
+          autoScroll
+          onDismiss={() => setFeedback(null)}
+        >
           {feedback.message}
         </Alert>
       )}
@@ -529,8 +540,9 @@ export function PaymentsSettingsView({
       >
         <Alert variant="warning">
           Se eliminarán las credenciales OAuth cifradas del restaurante y los
-          clientes no podrán pagar en <strong>/store/{activeTenant.slug}</strong>{" "}
-          hasta volver a vincular una cuenta.
+          clientes no podrán pagar en{" "}
+          <strong>{buildStoreDisplayUrl(activeTenant.slug)}</strong> hasta
+          volver a vincular una cuenta.
         </Alert>
       </Dialog>
     </div>

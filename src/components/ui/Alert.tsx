@@ -1,4 +1,7 @@
-import React from "react";
+"use client";
+
+import React, { useEffect, useRef } from "react";
+import { scrollToFeedbackTop } from "@/lib/scroll-to-top";
 import { Icon } from "./Icon";
 
 export type AlertVariant = "info" | "success" | "warning" | "danger";
@@ -9,6 +12,7 @@ export interface AlertProps {
   icon?: string;
   onDismiss?: () => void;
   action?: React.ReactNode;
+  autoScroll?: boolean;
   className?: string;
   children: React.ReactNode;
 }
@@ -46,15 +50,26 @@ export const Alert: React.FC<AlertProps> = ({
   icon,
   onDismiss,
   action,
+  autoScroll = false,
   className = "",
   children,
 }) => {
+  const rootRef = useRef<HTMLDivElement>(null);
   const cfg = variantConfig[variant];
   const role =
     variant === "warning" || variant === "danger" ? "alert" : "status";
 
+  useEffect(() => {
+    if (!autoScroll || !rootRef.current) return;
+    const rect = rootRef.current.getBoundingClientRect();
+    if (rect.top < 76 || rect.bottom > window.innerHeight) {
+      scrollToFeedbackTop(rootRef.current);
+    }
+  }, [autoScroll, children, variant]);
+
   return (
     <div
+      ref={rootRef}
       role={role}
       className={[
         "flex items-start gap-3 rounded-xl border p-4 text-sm",

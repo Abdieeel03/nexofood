@@ -50,8 +50,27 @@ export const tenantCreateRequestSchema = z
       .min(0, "La tarifa mínima es 0.00")
       .max(1000, "La tarifa máxima es 1000.00")
       .optional(),
+    freeDeliveryMinSubtotal: z
+      .number()
+      .positive("El monto mínimo para envío gratis debe ser mayor a 0")
+      .max(10000, "El monto máximo permitido es 10000.00")
+      .nullable()
+      .optional(),
+    maxDeliveryFee: z
+      .number()
+      .min(0, "La tarifa máxima no puede ser negativa")
+      .max(1000, "La tarifa máxima es 1000.00")
+      .nullable()
+      .optional(),
     openingTime: optionalLocalTimeField,
     closingTime: optionalLocalTimeField,
+    deliveryEnabled: z.boolean().optional().default(true),
+    takeawayEnabled: z.boolean().optional().default(true),
+    dineInEnabled: z.boolean().optional().default(true),
+    ruc: z.string().max(20).nullable().optional(),
+    businessName: z.string().max(255).nullable().optional(),
+    fiscalAddress: z.string().max(255).nullable().optional(),
+    allowInvoice: z.boolean().optional().default(true),
   })
   .refine((data) => (data.latitude == null) === (data.longitude == null), {
     message: "Debes enviar latitud y longitud juntas",
@@ -66,6 +85,16 @@ export const tenantCreateRequestSchema = z
     {
       message: "Debes indicar tanto la hora de apertura como la hora de cierre",
       path: ["closingTime"],
+    }
+  )
+  .refine(
+    (data) =>
+      data.maxDeliveryFee == null ||
+      data.defaultDeliveryFee == null ||
+      data.maxDeliveryFee >= data.defaultDeliveryFee,
+    {
+      message: "La tarifa máxima no puede ser menor a la tarifa base de envío",
+      path: ["maxDeliveryFee"],
     }
   );
 export type TenantCreateRequest = z.infer<typeof tenantCreateRequestSchema>;
@@ -93,10 +122,31 @@ export const tenantUpdateRequestSchema = z
       .min(0, "La tarifa mínima es 0.00")
       .max(1000, "La tarifa máxima es 1000.00")
       .optional(),
+    freeDeliveryMinSubtotal: z
+      .number()
+      .positive("El monto mínimo para envío gratis debe ser mayor a 0")
+      .max(10000, "El monto máximo permitido es 10000.00")
+      .nullable()
+      .optional(),
+    maxDeliveryFee: z
+      .number()
+      .min(0, "La tarifa máxima no puede ser negativa")
+      .max(1000, "La tarifa máxima es 1000.00")
+      .nullable()
+      .optional(),
+    clearFreeDeliveryMinSubtotal: z.boolean().optional(),
+    clearMaxDeliveryFee: z.boolean().optional(),
     isActive: z.boolean().optional(),
     openingTime: optionalLocalTimeField,
     closingTime: optionalLocalTimeField,
     isOpen: z.boolean().optional(),
+    deliveryEnabled: z.boolean().optional().default(true),
+    takeawayEnabled: z.boolean().optional().default(true),
+    dineInEnabled: z.boolean().optional().default(true),
+    ruc: z.string().max(20).nullable().optional(),
+    businessName: z.string().max(255).nullable().optional(),
+    fiscalAddress: z.string().max(255).nullable().optional(),
+    allowInvoice: z.boolean().optional().default(true),
   })
   .refine((data) => (data.latitude == null) === (data.longitude == null), {
     message: "Debes enviar latitud y longitud juntas",
@@ -111,6 +161,16 @@ export const tenantUpdateRequestSchema = z
     {
       message: "Debes indicar tanto la hora de apertura como la hora de cierre",
       path: ["closingTime"],
+    }
+  )
+  .refine(
+    (data) =>
+      data.maxDeliveryFee == null ||
+      data.defaultDeliveryFee == null ||
+      data.maxDeliveryFee >= data.defaultDeliveryFee,
+    {
+      message: "La tarifa máxima no puede ser menor a la tarifa base de envío",
+      path: ["maxDeliveryFee"],
     }
   );
 export type TenantUpdateRequest = z.infer<typeof tenantUpdateRequestSchema>;
@@ -215,6 +275,13 @@ export const tenantResponseSchema = z.object({
   ownerId: uuidSchema(),
   name: z.string(),
   slug: z.string(),
+  ruc: z.string().nullable().optional().default(null),
+  businessName: z.string().nullable().optional().default(null),
+  fiscalAddress: z.string().nullable().optional().default(null),
+  rucStatus: z.string().nullable().optional().default(null),
+  rucCondition: z.string().nullable().optional().default(null),
+  allowInvoice: z.boolean().optional().default(true),
+  billingEnabled: z.boolean().optional().default(false),
   logoUrl: z.string().nullable(),
   bannerUrl: z.string().nullable(),
   phone: z.string().nullable(),
@@ -223,6 +290,8 @@ export const tenantResponseSchema = z.object({
   longitude: z.number().nullable(),
   deliveryRadiusKm: z.number(),
   defaultDeliveryFee: z.number(),
+  freeDeliveryMinSubtotal: z.number().nullable().optional().default(null),
+  maxDeliveryFee: z.number().nullable().optional().default(null),
   isMpConnected: z.boolean(),
   onlinePaymentsEnabled: z.boolean(),
   mpUserId: z.string().nullable(),
@@ -232,6 +301,9 @@ export const tenantResponseSchema = z.object({
   openingTime: z.string().nullable().optional().default(null),
   closingTime: z.string().nullable().optional().default(null),
   isOpen: z.boolean().optional().default(true),
+  deliveryEnabled: z.boolean().optional().default(true),
+  takeawayEnabled: z.boolean().optional().default(true),
+  dineInEnabled: z.boolean().optional().default(true),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

@@ -393,3 +393,38 @@
   inset: auto 0 0;
   border-block-end: 3px solid var(--color-primary);
 }
+
+/* Estilizado limpio para controles flotantes de Leaflet en MapPicker / TrackingMap */
+.nexofood-map-shell .leaflet-control-zoom {
+  border: 1px solid rgba(187, 202, 191, 0.75) !important;
+  border-radius: 0.75rem !important;
+  overflow: hidden;
+  box-shadow: var(--shadow-level-2) !important;
+  margin-right: 0.75rem !important;
+  margin-bottom: 0.5rem !important;
+}
+
+.nexofood-map-shell .leaflet-control-zoom a {
+  width: 34px !important;
+  height: 34px !important;
+  line-height: 34px !important;
+  background-color: rgba(255, 255, 255, 0.96) !important;
+  color: var(--color-on-surface) !important;
+  font-weight: 700 !important;
+  border-bottom-color: rgba(187, 202, 191, 0.55) !important;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.nexofood-map-shell .leaflet-control-zoom a:hover {
+  background-color: var(--color-surface-container-low) !important;
+  color: var(--color-primary) !important;
+}
+
+.nexofood-map-shell .leaflet-control-attribution {
+  background: rgba(255, 255, 255, 0.86) !important;
+  backdrop-filter: blur(4px);
+  border-top-left-radius: 0.5rem;
+  font-size: 10px !important;
+  padding: 2px 6px !important;
+  color: var(--color-on-surface-variant) !important;
+}

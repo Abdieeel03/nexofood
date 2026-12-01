@@ -20,26 +20,36 @@ export interface DriverGpsTelemetryCardProps {
   onLocationUpdated?: (tracking: DeliveryTrackingResponse) => void;
 }
 
-const MIN_MOVE_SEND_INTERVAL_MS = 1_500;
-const HEARTBEAT_INTERVAL_MS = 3_000;
-const MOVE_THRESHOLD_METERS = 5;
+const MIN_MOVE_SEND_INTERVAL_MS = 5_000;
+const HEARTBEAT_INTERVAL_MS = 15_000;
+const ERROR_RETRY_BACKOFF_MS = 8_000;
+const MOVE_THRESHOLD_METERS = 10;
 
-const FAST_GEO_OPTIONS: PositionOptions = {
-  enableHighAccuracy: false,
-  timeout: 5_000,
-  maximumAge: 60_000,
-};
+// Filtros de calidad de señal GPS (alineados con el backend: maxAcceptableAccuracyM = 150 m)
+const MAX_ACCEPTABLE_ACCURACY_M = 150;
+const GOOD_ACCURACY_THRESHOLD_M = 50;
+const COARSE_REGRESSION_ACCURACY_M = 80;
+const RECENT_GOOD_FIX_WINDOW_MS = 60_000;
+const MAX_POSITION_AGE_MS = 30_000;
+const HIGH_ACCURACY_RETRY_AFTER_FALLBACK_MS = 30_000;
+const RESUME_DEBOUNCE_MS = 1_500;
 
-const HIGH_ACCURACY_WATCH_OPTIONS: PositionOptions = {
+const ONE_SHOT_HIGH_ACCURACY_OPTIONS: PositionOptions = {
   enableHighAccuracy: true,
   timeout: 15_000,
   maximumAge: 5_000,
 };
 
+const HIGH_ACCURACY_WATCH_OPTIONS: PositionOptions = {
+  enableHighAccuracy: true,
+  timeout: 20_000,
+  maximumAge: 0,
+};
+
 const LOW_ACCURACY_WATCH_OPTIONS: PositionOptions = {
   enableHighAccuracy: false,
   timeout: 15_000,
-  maximumAge: 15_000,
+  maximumAge: 5_000,
 };
 
 function approxDistanceMeters(
@@ -109,29 +119,49 @@ export function DriverGpsTelemetryCard({
   onLocationUpdated,
 }: DriverGpsTelemetryCardProps) {
   const trackingQuery = useDriverOrderTrackingQuery(tenantId, orderId, false);
-  const sendLocationMutation = useSendDriverOrderLocationMutation(tenantId);
+  const { mutateAsync: sendLocationAsync, isPending: isSendingLocation } =
+    useSendDriverOrderLocationMutation(tenantId);
 
-  const [geoError, setGeoError] = useState<string | null>(null);
+  const [geoError, setGeoError] = useState<string | null>(() =>
+    typeof navigator !== "undefined" && !("geolocation" in navigator)
+      ? "Este navegador no permite compartir la ubicación."
+      : null
+  );
   const [apiError, setApiError] = useState<string | null>(null);
   const [wakeLockActive, setWakeLockActive] = useState(false);
   const [lastPingResult, setLastPingResult] =
     useState<DeliveryTrackingResponse | null>(null);
+  const [lastAcceptedAccuracyM, setLastAcceptedAccuracyM] = useState<
+    number | null
+  >(null);
+  const [waitingAccuracyM, setWaitingAccuracyM] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [restartToken, setRestartToken] = useState(0);
 
   const watchIdRef = useRef<number | null>(null);
   const intervalIdRef = useRef<number | null>(null);
+  const fallbackUpgradeTimerRef = useRef<number | null>(null);
   const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const latestPosRef = useRef<GeolocationPosition | null>(null);
+  const lastGoodFixRef = useRef<{
+    accuracyM: number;
+    receivedAtMs: number;
+  } | null>(null);
   const isSendingRef = useRef(false);
   const lastSentAtMsRef = useRef(0);
+  const lastFailedAtMsRef = useRef(0);
+  const lastResumeAtMsRef = useRef(0);
   const lastSentCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
   const onLocationUpdatedRef = useRef(onLocationUpdated);
-  const usingFallbackAccuracyRef = useRef(false);
+  const sendLocationAsyncRef = useRef(sendLocationAsync);
 
   useEffect(() => {
     onLocationUpdatedRef.current = onLocationUpdated;
   }, [onLocationUpdated]);
+
+  useEffect(() => {
+    sendLocationAsyncRef.current = sendLocationAsync;
+  }, [sendLocationAsync]);
 
   const currentTelemetry = lastPingResult ?? trackingQuery.data ?? null;
   const lastUpdatedAt = currentTelemetry?.lastUpdatedAt ?? null;
@@ -148,36 +178,103 @@ export function DriverGpsTelemetryCard({
     async (payload: DriverLocationUpdateRequest) => {
       if (isSendingRef.current) return;
       isSendingRef.current = true;
-      setApiError(null);
 
       try {
-        const res = await sendLocationMutation.mutateAsync({
+        const res = await sendLocationAsyncRef.current({
           orderId,
           location: payload,
         });
         const now = Date.now();
         lastSentAtMsRef.current = now;
+        lastFailedAtMsRef.current = 0;
         lastSentCoordsRef.current = {
           lat: payload.latitude,
           lng: payload.longitude,
         };
+        setApiError(null);
         setNowMs(now);
         setLastPingResult(res);
         onLocationUpdatedRef.current?.(res);
       } catch (err) {
+        lastFailedAtMsRef.current = Date.now();
         setApiError(getApiErrorMessage(err));
       } finally {
         isSendingRef.current = false;
       }
     },
-    [orderId, sendLocationMutation]
+    [orderId]
   );
 
   const handleNewPosition = useCallback(
     (position: GeolocationPosition, forceSend = false) => {
-      setGeoError(null);
-      latestPosRef.current = position;
+      const { coords } = position;
+      if (
+        !Number.isFinite(coords.latitude) ||
+        !Number.isFinite(coords.longitude)
+      ) {
+        return;
+      }
+
       const now = Date.now();
+
+      // Descartar lecturas obsoletas o fuera de orden
+      if (typeof position.timestamp === "number" && position.timestamp > 0) {
+        if (now - position.timestamp > MAX_POSITION_AGE_MS) {
+          return;
+        }
+        if (
+          latestPosRef.current &&
+          typeof latestPosRef.current.timestamp === "number" &&
+          position.timestamp < latestPosRef.current.timestamp
+        ) {
+          return;
+        }
+      }
+
+      const accuracyM =
+        typeof coords.accuracy === "number" &&
+        Number.isFinite(coords.accuracy) &&
+        coords.accuracy >= 0
+          ? coords.accuracy
+          : null;
+
+      // Rechazar lecturas imprecisas (antena celular / IP > 150 m) para no envenenar el mapa ni disparar falsos saltos
+      if (accuracyM !== null && accuracyM > MAX_ACCEPTABLE_ACCURACY_M) {
+        if (!latestPosRef.current) {
+          setWaitingAccuracyM(Math.round(accuracyM));
+        }
+        return;
+      }
+
+      // Evitar que una lectura degradada sobrescriba un fix GPS preciso reciente
+      const lastGood = lastGoodFixRef.current;
+      if (
+        accuracyM !== null &&
+        lastGood &&
+        now - lastGood.receivedAtMs <= RECENT_GOOD_FIX_WINDOW_MS &&
+        accuracyM > COARSE_REGRESSION_ACCURACY_M &&
+        accuracyM > lastGood.accuracyM * 2
+      ) {
+        return;
+      }
+
+      if (accuracyM !== null && accuracyM <= GOOD_ACCURACY_THRESHOLD_M) {
+        lastGoodFixRef.current = { accuracyM, receivedAtMs: now };
+      }
+
+      setGeoError(null);
+      setWaitingAccuracyM(null);
+      setLastAcceptedAccuracyM(accuracyM !== null ? Math.round(accuracyM) : null);
+      latestPosRef.current = position;
+
+      const inErrorBackoff =
+        !forceSend &&
+        lastFailedAtMsRef.current > 0 &&
+        now - lastFailedAtMsRef.current < ERROR_RETRY_BACKOFF_MS;
+      if (inErrorBackoff) {
+        return;
+      }
+
       const elapsed = now - lastSentAtMsRef.current;
       const prev = lastSentCoordsRef.current;
       const hasMoved =
@@ -185,8 +282,8 @@ export function DriverGpsTelemetryCard({
         approxDistanceMeters(
           prev.lat,
           prev.lng,
-          position.coords.latitude,
-          position.coords.longitude
+          coords.latitude,
+          coords.longitude
         ) >= MOVE_THRESHOLD_METERS;
 
       if (
@@ -201,14 +298,12 @@ export function DriverGpsTelemetryCard({
     [sendPayload]
   );
 
-  const fetchFastOrAccuratePosition = useCallback(
+  const fetchHighAccuracyPosition = useCallback(
     (forceSend = false) => {
       if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
-        setGeoError("Este navegador no permite compartir la ubicación.");
         return;
       }
 
-      // Adquisición rápida por red/Wi-Fi/caché (<1s en PC y móvil)
       navigator.geolocation.getCurrentPosition(
         (position) => {
           handleNewPosition(position, forceSend);
@@ -220,7 +315,7 @@ export function DriverGpsTelemetryCard({
             setGeoError(formatGeolocationError(err));
           }
         },
-        FAST_GEO_OPTIONS
+        ONE_SHOT_HIGH_ACCURACY_OPTIONS
       );
     },
     [handleNewPosition]
@@ -228,10 +323,9 @@ export function DriverGpsTelemetryCard({
 
   const triggerManualRefresh = useCallback(() => {
     setGeoError(null);
-    usingFallbackAccuracyRef.current = false;
-    fetchFastOrAccuratePosition(true);
+    lastFailedAtMsRef.current = 0;
     setRestartToken((prev) => prev + 1);
-  }, [fetchFastOrAccuratePosition]);
+  }, []);
 
   // Screen Wake Lock: evita que el teléfono apague la pantalla por inactividad durante el reparto
   useEffect(() => {
@@ -294,14 +388,20 @@ export function DriverGpsTelemetryCard({
     };
   }, []);
 
-  // Seguimiento automático en vivo desde el montaje, con fallback rápido y recuperación al volver de pantalla apagada
+  // Seguimiento automático en vivo con alta precisión, filtro de calidad y recuperación al volver de pantalla apagada
   useEffect(() => {
     if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
-      setGeoError("Este navegador no permite compartir la ubicación.");
       return;
     }
 
     let cancelled = false;
+
+    const clearFallbackTimer = () => {
+      if (fallbackUpgradeTimerRef.current !== null) {
+        window.clearTimeout(fallbackUpgradeTimerRef.current);
+        fallbackUpgradeTimerRef.current = null;
+      }
+    };
 
     const clearWatch = () => {
       if (watchIdRef.current !== null && "geolocation" in navigator) {
@@ -313,7 +413,17 @@ export function DriverGpsTelemetryCard({
     const startWatch = (highAccuracy: boolean) => {
       if (cancelled) return;
       clearWatch();
-      usingFallbackAccuracyRef.current = !highAccuracy;
+      clearFallbackTimer();
+
+      if (!highAccuracy) {
+        // Reintentar subir a alta precisión automáticamente tras 30 s
+        fallbackUpgradeTimerRef.current = window.setTimeout(() => {
+          fallbackUpgradeTimerRef.current = null;
+          if (!cancelled) {
+            startWatch(true);
+          }
+        }, HIGH_ACCURACY_RETRY_AFTER_FALLBACK_MS);
+      }
 
       watchIdRef.current = navigator.geolocation.watchPosition(
         (position) => {
@@ -326,7 +436,7 @@ export function DriverGpsTelemetryCard({
             highAccuracy &&
             (err.code === err.TIMEOUT || err.code === err.POSITION_UNAVAILABLE)
           ) {
-            // En PC o interiores sin GPS satelital, hacer fallback inmediato a ubicación por Wi-Fi/red
+            // Fallback temporal (igualmente filtrado por precisión <= 150 m)
             startWatch(false);
             return;
           }
@@ -338,24 +448,30 @@ export function DriverGpsTelemetryCard({
       );
     };
 
-    // 1. Primer fix inmediato (<1s) + watch de alta precisión en paralelo
-    fetchFastOrAccuratePosition(true);
+    // 1. Iniciar adquisición y seguimiento continuo con alta precisión
+    fetchHighAccuracyPosition(true);
     startWatch(true);
 
-    // 2. Heartbeat periódico cada 3s
+    // 2. Heartbeat estacionario cada 15 s (respeta backoff ante errores)
     intervalIdRef.current = window.setInterval(() => {
       if (cancelled) return;
+      const now = Date.now();
+      if (
+        lastFailedAtMsRef.current > 0 &&
+        now - lastFailedAtMsRef.current < ERROR_RETRY_BACKOFF_MS
+      ) {
+        return;
+      }
       if (latestPosRef.current) {
-        const now = Date.now();
-        if (now - lastSentAtMsRef.current >= HEARTBEAT_INTERVAL_MS - 200) {
+        if (now - lastSentAtMsRef.current >= HEARTBEAT_INTERVAL_MS - 500) {
           void sendPayload(mapPositionToPayload(latestPosRef.current));
         }
       } else {
-        fetchFastOrAccuratePosition(false);
+        fetchHighAccuracyPosition(false);
       }
     }, HEARTBEAT_INTERVAL_MS);
 
-    // 3. Al desbloquear la pantalla, volver a la pestaña o recuperar red: destrabar envío y re-sincronizar al instante
+    // 3. Al desbloquear la pantalla, volver a la pestaña o recuperar red: re-sincronizar sin duplicar eventos
     const handleResume = () => {
       if (cancelled) return;
       if (
@@ -364,9 +480,14 @@ export function DriverGpsTelemetryCard({
       ) {
         return;
       }
+      const now = Date.now();
+      if (now - lastResumeAtMsRef.current < RESUME_DEBOUNCE_MS) {
+        return;
+      }
+      lastResumeAtMsRef.current = now;
       isSendingRef.current = false;
-      fetchFastOrAccuratePosition(true);
-      startWatch(!usingFallbackAccuracyRef.current);
+      fetchHighAccuracyPosition(true);
+      startWatch(true);
     };
 
     document.addEventListener("visibilitychange", handleResume);
@@ -377,6 +498,7 @@ export function DriverGpsTelemetryCard({
     return () => {
       cancelled = true;
       clearWatch();
+      clearFallbackTimer();
       if (intervalIdRef.current !== null) {
         window.clearInterval(intervalIdRef.current);
         intervalIdRef.current = null;
@@ -386,7 +508,15 @@ export function DriverGpsTelemetryCard({
       window.removeEventListener("pageshow", handleResume);
       window.removeEventListener("online", handleResume);
     };
-  }, [fetchFastOrAccuratePosition, handleNewPosition, restartToken, sendPayload]);
+  }, [fetchHighAccuracyPosition, handleNewPosition, restartToken, sendPayload]);
+
+  const statusText = lastUpdatedAt
+    ? `Actualizado ${formatRelativeTimestamp(lastUpdatedAt, nowMs)}${
+        lastAcceptedAccuracyM !== null ? ` · ±${lastAcceptedAccuracyM} m` : ""
+      }`
+    : waitingAccuracyM !== null
+      ? `Esperando señal GPS precisa (±${waitingAccuracyM} m)...`
+      : "Obteniendo señal GPS...";
 
   return (
     <section
@@ -413,9 +543,7 @@ export function DriverGpsTelemetryCard({
               </p>
             </div>
             <p className="mt-0.5 text-xs text-on-surface-variant tabular-nums">
-              {lastUpdatedAt
-                ? `Actualizado ${formatRelativeTimestamp(lastUpdatedAt, nowMs)}`
-                : "Obteniendo señal de ubicación..."}
+              {statusText}
               {wakeLockActive ? " · Pantalla activa" : ""}
             </p>
           </div>
@@ -428,7 +556,7 @@ export function DriverGpsTelemetryCard({
           icon="refresh"
           iconPosition="left"
           className="shrink-0"
-          isLoading={sendLocationMutation.isPending}
+          isLoading={isSendingLocation}
           onClick={triggerManualRefresh}
         >
           Actualizar

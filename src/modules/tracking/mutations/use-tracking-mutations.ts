@@ -30,9 +30,32 @@ export function useSendDriverOrderLocationMutation(
         trackingKeys.driverOrder(tenantId, tracking.orderId, false),
         tracking
       );
-      queryClient.invalidateQueries({
-        queryKey: trackingKeys.active(tenantId),
-      });
+      queryClient.setQueryData(
+        trackingKeys.order(tenantId, tracking.orderId, false),
+        tracking
+      );
+      queryClient.setQueryData<DeliveryTrackingResponse[]>(
+        trackingKeys.active(tenantId),
+        (prev) => {
+          if (!prev) return prev;
+          const isTerminal =
+            !tracking.trackingActive ||
+            tracking.orderStatus === "ENTREGADO" ||
+            tracking.orderStatus === "CANCELADO";
+
+          if (isTerminal) {
+            return prev.filter((item) => item.orderId !== tracking.orderId);
+          }
+
+          const exists = prev.some((item) => item.orderId === tracking.orderId);
+          if (exists) {
+            return prev.map((item) =>
+              item.orderId === tracking.orderId ? tracking : item
+            );
+          }
+          return [tracking, ...prev];
+        }
+      );
     },
   });
 }

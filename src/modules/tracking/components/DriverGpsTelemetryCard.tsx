@@ -24,6 +24,24 @@ const MIN_MOVE_SEND_INTERVAL_MS = 1_500;
 const HEARTBEAT_INTERVAL_MS = 3_000;
 const MOVE_THRESHOLD_METERS = 5;
 
+const FAST_GEO_OPTIONS: PositionOptions = {
+  enableHighAccuracy: false,
+  timeout: 5_000,
+  maximumAge: 60_000,
+};
+
+const HIGH_ACCURACY_WATCH_OPTIONS: PositionOptions = {
+  enableHighAccuracy: true,
+  timeout: 15_000,
+  maximumAge: 5_000,
+};
+
+const LOW_ACCURACY_WATCH_OPTIONS: PositionOptions = {
+  enableHighAccuracy: false,
+  timeout: 15_000,
+  maximumAge: 15_000,
+};
+
 function approxDistanceMeters(
   lat1: number,
   lng1: number,
@@ -78,7 +96,7 @@ function formatGeolocationError(err: GeolocationPositionError): string {
     case err.POSITION_UNAVAILABLE:
       return "Tu dispositivo no puede obtener la ubicación en este momento.";
     case err.TIMEOUT:
-      return "Tardó demasiado en obtener tu ubicación. Intenta nuevamente.";
+      return "Tardó demasiado en obtener tu ubicación. Reintentando automáticamente...";
     default:
       return "No se pudo obtener tu ubicación actual.";
   }
@@ -93,20 +111,23 @@ export function DriverGpsTelemetryCard({
   const trackingQuery = useDriverOrderTrackingQuery(tenantId, orderId, false);
   const sendLocationMutation = useSendDriverOrderLocationMutation(tenantId);
 
-  const [isAutoTracking, setIsAutoTracking] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [wakeLockActive, setWakeLockActive] = useState(false);
   const [lastPingResult, setLastPingResult] =
     useState<DeliveryTrackingResponse | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [restartToken, setRestartToken] = useState(0);
 
   const watchIdRef = useRef<number | null>(null);
   const intervalIdRef = useRef<number | null>(null);
+  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const latestPosRef = useRef<GeolocationPosition | null>(null);
   const isSendingRef = useRef(false);
   const lastSentAtMsRef = useRef(0);
   const lastSentCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
   const onLocationUpdatedRef = useRef(onLocationUpdated);
+  const usingFallbackAccuracyRef = useRef(false);
 
   useEffect(() => {
     onLocationUpdatedRef.current = onLocationUpdated;
@@ -152,174 +173,266 @@ export function DriverGpsTelemetryCard({
     [orderId, sendLocationMutation]
   );
 
-  const triggerSingleGpsPing = useCallback(() => {
-    if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
-      setGeoError("Este navegador no permite compartir la ubicación.");
-      return;
-    }
+  const handleNewPosition = useCallback(
+    (position: GeolocationPosition, forceSend = false) => {
+      setGeoError(null);
+      latestPosRef.current = position;
+      const now = Date.now();
+      const elapsed = now - lastSentAtMsRef.current;
+      const prev = lastSentCoordsRef.current;
+      const hasMoved =
+        !prev ||
+        approxDistanceMeters(
+          prev.lat,
+          prev.lng,
+          position.coords.latitude,
+          position.coords.longitude
+        ) >= MOVE_THRESHOLD_METERS;
 
-    setGeoError(null);
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        latestPosRef.current = position;
+      if (
+        forceSend ||
+        lastSentAtMsRef.current === 0 ||
+        elapsed >= HEARTBEAT_INTERVAL_MS ||
+        (elapsed >= MIN_MOVE_SEND_INTERVAL_MS && hasMoved)
+      ) {
         void sendPayload(mapPositionToPayload(position));
-      },
-      (err) => {
-        setGeoError(formatGeolocationError(err));
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 10_000,
-        maximumAge: 2_000,
       }
-    );
-  }, [sendPayload]);
+    },
+    [sendPayload]
+  );
 
-  const startAutoTracking = useCallback(() => {
+  const fetchFastOrAccuratePosition = useCallback(
+    (forceSend = false) => {
+      if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
+        setGeoError("Este navegador no permite compartir la ubicación.");
+        return;
+      }
+
+      // Adquisición rápida por red/Wi-Fi/caché (<1s en PC y móvil)
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          handleNewPosition(position, forceSend);
+        },
+        (err) => {
+          if (err.code === err.PERMISSION_DENIED) {
+            setGeoError(formatGeolocationError(err));
+          } else if (!latestPosRef.current) {
+            setGeoError(formatGeolocationError(err));
+          }
+        },
+        FAST_GEO_OPTIONS
+      );
+    },
+    [handleNewPosition]
+  );
+
+  const triggerManualRefresh = useCallback(() => {
+    setGeoError(null);
+    usingFallbackAccuracyRef.current = false;
+    fetchFastOrAccuratePosition(true);
+    setRestartToken((prev) => prev + 1);
+  }, [fetchFastOrAccuratePosition]);
+
+  // Screen Wake Lock: evita que el teléfono apague la pantalla por inactividad durante el reparto
+  useEffect(() => {
+    if (typeof navigator === "undefined" || !("wakeLock" in navigator)) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const requestWakeLock = async () => {
+      if (
+        cancelled ||
+        typeof document === "undefined" ||
+        document.visibilityState !== "visible"
+      ) {
+        return;
+      }
+      try {
+        const sentinel = await navigator.wakeLock.request("screen");
+        if (cancelled) {
+          await sentinel.release();
+          return;
+        }
+        wakeLockRef.current = sentinel;
+        setWakeLockActive(true);
+        sentinel.addEventListener("release", () => {
+          if (wakeLockRef.current === sentinel) {
+            wakeLockRef.current = null;
+          }
+          if (!cancelled) {
+            setWakeLockActive(false);
+          }
+        });
+      } catch {
+        if (!cancelled) {
+          setWakeLockActive(false);
+        }
+      }
+    };
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === "visible") {
+        void requestWakeLock();
+      }
+    };
+
+    void requestWakeLock();
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    window.addEventListener("focus", handleVisibilityOrFocus);
+
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      const sentinel = wakeLockRef.current;
+      wakeLockRef.current = null;
+      if (sentinel) {
+        void sentinel.release().catch(() => {});
+      }
+    };
+  }, []);
+
+  // Seguimiento automático en vivo desde el montaje, con fallback rápido y recuperación al volver de pantalla apagada
+  useEffect(() => {
     if (typeof navigator === "undefined" || !("geolocation" in navigator)) {
       setGeoError("Este navegador no permite compartir la ubicación.");
       return;
     }
-    setGeoError(null);
-    setIsAutoTracking(true);
-  }, []);
 
-  const stopAutoTracking = useCallback(() => {
-    if (
-      watchIdRef.current !== null &&
-      typeof navigator !== "undefined" &&
-      "geolocation" in navigator
-    ) {
-      navigator.geolocation.clearWatch(watchIdRef.current);
-      watchIdRef.current = null;
-    }
-    if (intervalIdRef.current !== null) {
-      window.clearInterval(intervalIdRef.current);
-      intervalIdRef.current = null;
-    }
-    setIsAutoTracking(false);
-  }, []);
+    let cancelled = false;
 
-  useEffect(() => {
-    if (
-      !isAutoTracking ||
-      typeof navigator === "undefined" ||
-      !("geolocation" in navigator)
-    ) {
-      return;
-    }
-
-    watchIdRef.current = navigator.geolocation.watchPosition(
-      (position) => {
-        setGeoError(null);
-        latestPosRef.current = position;
-        const now = Date.now();
-        const elapsed = now - lastSentAtMsRef.current;
-        const prev = lastSentCoordsRef.current;
-        const hasMoved =
-          !prev ||
-          approxDistanceMeters(
-            prev.lat,
-            prev.lng,
-            position.coords.latitude,
-            position.coords.longitude
-          ) >= MOVE_THRESHOLD_METERS;
-
-        if (
-          lastSentAtMsRef.current === 0 ||
-          elapsed >= HEARTBEAT_INTERVAL_MS ||
-          (elapsed >= MIN_MOVE_SEND_INTERVAL_MS && hasMoved)
-        ) {
-          void sendPayload(mapPositionToPayload(position));
-        }
-      },
-      (err) => {
-        setGeoError(formatGeolocationError(err));
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 10_000,
-        maximumAge: 2_000,
+    const clearWatch = () => {
+      if (watchIdRef.current !== null && "geolocation" in navigator) {
+        navigator.geolocation.clearWatch(watchIdRef.current);
+        watchIdRef.current = null;
       }
-    );
+    };
 
+    const startWatch = (highAccuracy: boolean) => {
+      if (cancelled) return;
+      clearWatch();
+      usingFallbackAccuracyRef.current = !highAccuracy;
+
+      watchIdRef.current = navigator.geolocation.watchPosition(
+        (position) => {
+          if (cancelled) return;
+          handleNewPosition(position);
+        },
+        (err) => {
+          if (cancelled) return;
+          if (
+            highAccuracy &&
+            (err.code === err.TIMEOUT || err.code === err.POSITION_UNAVAILABLE)
+          ) {
+            // En PC o interiores sin GPS satelital, hacer fallback inmediato a ubicación por Wi-Fi/red
+            startWatch(false);
+            return;
+          }
+          if (err.code === err.PERMISSION_DENIED || !latestPosRef.current) {
+            setGeoError(formatGeolocationError(err));
+          }
+        },
+        highAccuracy ? HIGH_ACCURACY_WATCH_OPTIONS : LOW_ACCURACY_WATCH_OPTIONS
+      );
+    };
+
+    // 1. Primer fix inmediato (<1s) + watch de alta precisión en paralelo
+    fetchFastOrAccuratePosition(true);
+    startWatch(true);
+
+    // 2. Heartbeat periódico cada 3s
     intervalIdRef.current = window.setInterval(() => {
+      if (cancelled) return;
       if (latestPosRef.current) {
         const now = Date.now();
         if (now - lastSentAtMsRef.current >= HEARTBEAT_INTERVAL_MS - 200) {
           void sendPayload(mapPositionToPayload(latestPosRef.current));
         }
       } else {
-        navigator.geolocation.getCurrentPosition(
-          (position) => {
-            latestPosRef.current = position;
-            void sendPayload(mapPositionToPayload(position));
-          },
-          (err) => {
-            setGeoError(formatGeolocationError(err));
-          },
-          { enableHighAccuracy: true, timeout: 10_000, maximumAge: 2_000 }
-        );
+        fetchFastOrAccuratePosition(false);
       }
     }, HEARTBEAT_INTERVAL_MS);
 
-    return () => {
-      if (watchIdRef.current !== null && "geolocation" in navigator) {
-        navigator.geolocation.clearWatch(watchIdRef.current);
-        watchIdRef.current = null;
+    // 3. Al desbloquear la pantalla, volver a la pestaña o recuperar red: destrabar envío y re-sincronizar al instante
+    const handleResume = () => {
+      if (cancelled) return;
+      if (
+        typeof document !== "undefined" &&
+        document.visibilityState === "hidden"
+      ) {
+        return;
       }
+      isSendingRef.current = false;
+      fetchFastOrAccuratePosition(true);
+      startWatch(!usingFallbackAccuracyRef.current);
+    };
+
+    document.addEventListener("visibilitychange", handleResume);
+    window.addEventListener("focus", handleResume);
+    window.addEventListener("pageshow", handleResume);
+    window.addEventListener("online", handleResume);
+
+    return () => {
+      cancelled = true;
+      clearWatch();
       if (intervalIdRef.current !== null) {
         window.clearInterval(intervalIdRef.current);
         intervalIdRef.current = null;
       }
+      document.removeEventListener("visibilitychange", handleResume);
+      window.removeEventListener("focus", handleResume);
+      window.removeEventListener("pageshow", handleResume);
+      window.removeEventListener("online", handleResume);
     };
-  }, [isAutoTracking, sendPayload]);
+  }, [fetchFastOrAccuratePosition, handleNewPosition, restartToken, sendPayload]);
 
   return (
     <section
       aria-label={`Ubicación en vivo del pedido ${orderNumber}`}
-      className={`rounded-2xl border p-3.5 sm:p-4 space-y-3 transition-colors ${
-        isAutoTracking
-          ? "border-primary/40 bg-mint-subtle/30"
-          : "border-outline-variant/80 bg-surface-container-low/70"
-      }`}
+      className="rounded-2xl border border-primary/40 bg-mint-subtle/30 p-3.5 sm:p-4 space-y-3 transition-colors"
     >
       <div className="flex items-start justify-between gap-2.5">
         <div className="flex items-start gap-2.5 min-w-0">
-          <span
-            className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
-              isAutoTracking
-                ? "bg-primary text-on-primary"
-                : "bg-surface-container text-on-surface-variant"
-            }`}
-          >
+          <span className="mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-primary text-on-primary">
             <Icon name="my_location" size={18} />
           </span>
 
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              {isAutoTracking && (
-                <span
-                  className="relative flex h-2.5 w-2.5 shrink-0"
-                  aria-hidden="true"
-                >
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
-                  <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-primary" />
-                </span>
-              )}
+              <span
+                className="relative flex h-2.5 w-2.5 shrink-0"
+                aria-hidden="true"
+              >
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
+                <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-primary" />
+              </span>
               <p className="text-sm font-bold text-on-surface leading-snug">
-                {isAutoTracking
-                  ? "Compartiendo tu ubicación en vivo"
-                  : "Activa tu ubicación para que el cliente siga el pedido"}
+                Compartiendo tu ubicación en vivo
               </p>
             </div>
-            {lastUpdatedAt && (
-              <p className="mt-0.5 text-xs text-on-surface-variant tabular-nums">
-                Actualizado {formatRelativeTimestamp(lastUpdatedAt, nowMs)}
-              </p>
-            )}
+            <p className="mt-0.5 text-xs text-on-surface-variant tabular-nums">
+              {lastUpdatedAt
+                ? `Actualizado ${formatRelativeTimestamp(lastUpdatedAt, nowMs)}`
+                : "Obteniendo señal de ubicación..."}
+              {wakeLockActive ? " · Pantalla activa" : ""}
+            </p>
           </div>
         </div>
+
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          icon="refresh"
+          iconPosition="left"
+          className="shrink-0"
+          isLoading={sendLocationMutation.isPending}
+          onClick={triggerManualRefresh}
+        >
+          Actualizar
+        </Button>
       </div>
 
       {geoError && (
@@ -341,47 +454,6 @@ export function DriverGpsTelemetryCard({
           {apiError}
         </Alert>
       )}
-
-      <div className="flex flex-col sm:flex-row gap-2">
-        {isAutoTracking ? (
-          <Button
-            type="button"
-            variant="dark"
-            size="md"
-            icon="pause_circle"
-            iconPosition="left"
-            className="w-full sm:flex-1 min-h-[48px]"
-            onClick={stopAutoTracking}
-          >
-            Pausar
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            variant="secondary"
-            size="md"
-            icon="play_circle"
-            iconPosition="left"
-            className="w-full sm:flex-1 min-h-[48px]"
-            onClick={startAutoTracking}
-          >
-            Activar ubicación en vivo
-          </Button>
-        )}
-
-        <Button
-          type="button"
-          variant="outline"
-          size="md"
-          icon="send"
-          iconPosition="left"
-          className="w-full sm:w-auto min-h-[48px]"
-          isLoading={sendLocationMutation.isPending}
-          onClick={triggerSingleGpsPing}
-        >
-          Enviar ahora
-        </Button>
-      </div>
     </section>
   );
 }

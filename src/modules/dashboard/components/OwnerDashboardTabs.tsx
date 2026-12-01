@@ -14,12 +14,6 @@ interface OwnerTabItem {
 
 const OWNER_TABS: OwnerTabItem[] = [
   {
-    href: "/dashboard",
-    label: "Resumen Ejecutivo",
-    icon: "dashboard",
-    exact: true,
-  },
-  {
     href: "/dashboard/metrics",
     label: "Métricas y Comparativas",
     icon: "monitoring",

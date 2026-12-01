@@ -233,6 +233,8 @@ export const productResponseSchema = z.object({
   price: z.number(),
   basePrice: z.number(),
   cost: z.number().optional().default(0),
+  margin: z.coerce.number().optional().nullable(),
+  marginPercentage: z.coerce.number().optional().nullable(),
   prices: z.array(productPriceResponseSchema),
   imageUrl: z.string().nullable(),
   stock: z.number().int(),

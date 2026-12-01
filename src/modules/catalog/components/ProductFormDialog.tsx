@@ -147,6 +147,7 @@ const ProductFormInner: React.FC<ProductFormInnerProps> = ({
   });
 
   const watchedPrice = useWatch({ control, name: "price" });
+  const watchedTaxId = useWatch({ control, name: "taxId" });
 
   useEffect(() => {
     if (isEditing && detailQuery.data) {
@@ -179,6 +180,51 @@ const ProductFormInner: React.FC<ProductFormInnerProps> = ({
 
   const readonlyStock = detailQuery.data?.stock ?? 0;
   const readonlyCost = detailQuery.data?.cost ?? 0;
+
+  const isUnchangedFromSaved =
+    isEditing &&
+    Boolean(detailQuery.data) &&
+    watchedPrice === detailQuery.data?.basePrice &&
+    (watchedTaxId ?? "") === (detailQuery.data?.taxId ?? "");
+
+  const hasBackendMargin =
+    typeof detailQuery.data?.margin === "number" &&
+    Number.isFinite(detailQuery.data.margin) &&
+    typeof detailQuery.data?.marginPercentage === "number" &&
+    Number.isFinite(detailQuery.data.marginPercentage);
+
+  const selectedTax = activeTaxes.find((t) => t.id === watchedTaxId);
+  const effectiveTaxRate = selectedTax
+    ? selectedTax.isInclusive
+      ? selectedTax.rate
+      : 0
+    : watchedTaxId &&
+        watchedTaxId === detailQuery.data?.taxId &&
+        detailQuery.data?.taxInclusive &&
+        detailQuery.data?.taxRate
+      ? detailQuery.data.taxRate
+      : 0;
+
+  const hasValidWatchedPrice =
+    typeof watchedPrice === "number" &&
+    Number.isFinite(watchedPrice) &&
+    watchedPrice > 0;
+
+  const usingBackendMargin = isUnchangedFromSaved && hasBackendMargin;
+  const previewNetPrice = hasValidWatchedPrice
+    ? effectiveTaxRate > 0
+      ? watchedPrice / (1 + effectiveTaxRate / 100)
+      : watchedPrice
+    : 0;
+  const displayMargin = usingBackendMargin
+    ? detailQuery.data!.margin!
+    : previewNetPrice - readonlyCost;
+  const displayMarginPct = usingBackendMargin
+    ? detailQuery.data!.marginPercentage!
+    : previewNetPrice > 0
+      ? (displayMargin / previewNetPrice) * 100
+      : 0;
+  const canShowMargin = usingBackendMargin || hasValidWatchedPrice;
 
   const onSubmit = async (values: ProductFormValues) => {
     setServerError(null);
@@ -455,24 +501,22 @@ const ProductFormInner: React.FC<ProductFormInnerProps> = ({
 
             <div className="rounded-lg border border-outline-variant/50 bg-surface-card px-3 py-2.5">
               <p className="font-semibold text-on-surface-variant">
-                Margen bruto estimado
+                {usingBackendMargin
+                  ? "Margen neto (servidor)"
+                  : "Margen neto estimado"}
               </p>
-              {typeof watchedPrice === "number" &&
-              Number.isFinite(watchedPrice) &&
-              watchedPrice > 0 ? (
+              {canShowMargin ? (
                 <p
                   className={`mt-1 text-sm font-extrabold tabular-nums ${
-                    watchedPrice - readonlyCost >= 0
+                    displayMargin > 0
                       ? "text-primary"
-                      : "text-error"
+                      : displayMargin < 0
+                        ? "text-error"
+                        : "text-on-surface-variant"
                   }`}
                 >
-                  {formatCurrencyPEN(watchedPrice - readonlyCost)} (
-                  {(
-                    ((watchedPrice - readonlyCost) / watchedPrice) *
-                    100
-                  ).toFixed(1)}
-                  %)
+                  {formatCurrencyPEN(displayMargin)} (
+                  {displayMarginPct.toFixed(2)}%)
                 </p>
               ) : (
                 <p className="mt-1 text-sm font-bold text-on-surface-variant">
@@ -484,7 +528,8 @@ const ProductFormInner: React.FC<ProductFormInnerProps> = ({
 
           <p className="text-xs text-on-surface-variant">
             El stock y el costo unitario se actualizan mediante lotes auditables
-            desde el módulo de <strong>Inventario</strong>.
+            desde el módulo de <strong>Inventario</strong>. El margen definitivo
+            se calcula en el servidor al guardar.
           </p>
         </div>
       ) : (

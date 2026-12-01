@@ -138,6 +138,9 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
   const statusMeta = ORDER_STATUS_META[tracking.orderStatus];
   const hasDriverCoords =
     tracking.driverLatitude !== null && tracking.driverLongitude !== null;
+  const hasAssignedDriver = Boolean(
+    tracking.driverId || tracking.driverName || tracking.driverPhone
+  );
 
   return (
     <div className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-8 space-y-6">
@@ -314,7 +317,7 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
             </dl>
           </section>
 
-          {(tracking.driverName || tracking.driverPhone) && (
+          {hasAssignedDriver ? (
             <section className="rounded-2xl border border-outline-variant/60 bg-surface-card p-5 shadow-level-1 space-y-3">
               <h2 className="text-base font-extrabold text-on-surface flex items-center gap-2">
                 <Icon name="two_wheeler" size={20} className="text-primary" />
@@ -354,6 +357,28 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
                 )}
               </dl>
             </section>
+          ) : (
+            isOrderActive && (
+              <section className="rounded-2xl border border-outline-variant/60 bg-surface-card p-5 shadow-level-1 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-base font-extrabold text-on-surface flex items-center gap-2">
+                    <Icon
+                      name="two_wheeler"
+                      size={20}
+                      className="text-on-surface-variant"
+                    />
+                    <span>Esperando un repartidor</span>
+                  </h2>
+                  <Badge variant="warning" size="sm" dot>
+                    Pendiente
+                  </Badge>
+                </div>
+                <p className="text-xs text-on-surface-variant leading-relaxed">
+                  Tu pedido aún no tiene un repartidor asignado. Apenas uno
+                  tome la entrega verás sus datos y ubicación en vivo aquí.
+                </p>
+              </section>
+            )
           )}
 
           <Link

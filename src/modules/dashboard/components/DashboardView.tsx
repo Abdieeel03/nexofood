@@ -57,26 +57,16 @@ import {
   deliveryTrackingResponseSchema,
   type DeliveryTrackingResponse,
 } from "@/schemas/tracking.schema";
-import {
-  useFinancialSummaryBatchQueries,
-  useFinancialSummaryQuery,
-} from "../queries/use-analytics-queries";
+import { useFinancialSummaryQuery } from "../queries/use-analytics-queries";
 import {
   formatPercent,
   getCurrentMonthRange,
-  getLastNMonthsRanges,
   toIsoDate,
 } from "../utils/date-ranges";
-import {
-  MonthlyComparisonChart,
-  type ComparisonChartPoint,
-} from "./charts/MonthlyComparisonChart";
-import { OwnerDashboardTabs } from "./OwnerDashboardTabs";
 import {
   OwnerRestrictedFallback,
   RedirectingNotice,
 } from "./OwnerGuardState";
-import { WelcomeBanner } from "./WelcomeBanner";
 
 export function DashboardView() {
   const router = useRouter();
@@ -145,9 +135,8 @@ export function DashboardView() {
     hasTenant && hasOwnerAccess && canViewCatalog(activeRole, systemRole);
 
   const currentMonthRange = useMemo(() => getCurrentMonthRange(), []);
-  const last6Months = useMemo(() => getLastNMonthsRanges(6), []);
 
-  // Consultas financieras del propietario (mes actual + serie de 6 meses)
+  // Consulta financiera del propietario (mes actual)
   const financialSummaryQuery = useFinancialSummaryQuery(
     tenantId,
     {
@@ -155,13 +144,6 @@ export function DashboardView() {
       toDate: currentMonthRange.toDate,
       paidOnly: true,
     },
-    hasOwnerAccess
-  );
-
-  const sixMonthQueries = useFinancialSummaryBatchQueries(
-    tenantId,
-    last6Months,
-    true,
     hasOwnerAccess
   );
 
@@ -246,31 +228,6 @@ export function DashboardView() {
       }),
     enabled: isSuperAdminWithoutTenant,
   });
-
-  const sixMonthPoints = useMemo<ComparisonChartPoint[]>(() => {
-    return last6Months.map((period, idx) => {
-      const data = sixMonthQueries[idx]?.data;
-      const totalCostsAndExpenses = data
-        ? data.costOfGoodsSold +
-          data.operatingExpenses +
-          data.nonOperatingExpenses +
-          data.incomeTaxExpenses
-        : 0;
-      return {
-        key: period.key,
-        label: period.label,
-        shortLabel: period.shortLabel,
-        netSales: data?.netSales ?? 0,
-        costsAndExpenses: totalCostsAndExpenses,
-        netProfit: data?.netProfit ?? 0,
-        grossProfit: data?.grossProfit ?? 0,
-        totalOrders: data?.totalOrders ?? 0,
-        netMarginPercentage: data?.netMarginPercentage ?? 0,
-      };
-    });
-  }, [last6Months, sixMonthQueries]);
-
-  const isSixMonthLoading = sixMonthQueries.some((q) => q.isLoading);
 
   if (shouldRedirectToOnboarding) {
     return (
@@ -558,119 +515,6 @@ export function DashboardView() {
         }}
       />
 
-      <WelcomeBanner
-        tenant={activeTenant}
-        mpConnected={mpConnected}
-        activeRole={activeRole}
-        systemRole={systemRole}
-        showMpStatus={allowPaymentsAudit}
-      />
-
-      <OwnerDashboardTabs />
-
-      {/* Alertas operativas */}
-      <div className="space-y-3">
-        {!activeTenant.isActive && (
-          <Alert
-            variant="warning"
-            title="Restaurante pausado"
-            action={
-              allowManageSettings ? (
-                <Link
-                  href="/dashboard/settings"
-                  className="inline-flex items-center gap-1.5 text-xs font-bold underline"
-                >
-                  Revisar configuración
-                </Link>
-              ) : undefined
-            }
-          >
-            El menú público de tu tienda en línea no está aceptando nuevos pedidos
-            actualmente.
-          </Alert>
-        )}
-
-        {activeTenant.isActive && activeTenant.isOpen === false && (
-          <Alert
-            variant="info"
-            title="Restaurante cerrado en este momento"
-            action={
-              allowManageSettings ? (
-                <Link
-                  href="/dashboard/settings"
-                  className="inline-flex items-center gap-1.5 text-xs font-bold underline"
-                >
-                  Ajustar horario
-                </Link>
-              ) : undefined
-            }
-          >
-            Tu restaurante está fuera de su horario de atención (o marcado como
-            cerrado). Los comensales no podrán confirmar nuevos pedidos mientras
-            esté cerrado.
-          </Alert>
-        )}
-
-        {allowPaymentsAudit && !mpConnected && (
-          <Alert
-            variant="warning"
-            title="Mercado Pago no conectado"
-            action={
-              <Link
-                href="/dashboard/settings/payments"
-                className="inline-flex items-center gap-1.5 rounded-lg bg-secondary-container px-3 py-1.5 text-xs font-bold text-on-secondary"
-              >
-                Conectar Mercado Pago
-              </Link>
-            }
-          >
-            Conecta la cuenta de Mercado Pago del restaurante para habilitar los
-            pagos en línea de tu tienda.
-          </Alert>
-        )}
-
-        {subscription &&
-          subscription.cancelAtPeriodEnd &&
-          subscription.status === "ACTIVE" && (
-            <Alert
-              variant="warning"
-              title="Suscripción con cancelación programada"
-              action={
-                <Link
-                  href="/dashboard/subscription"
-                  className="inline-flex items-center gap-1.5 text-xs font-bold underline"
-                >
-                  Gestionar suscripción
-                </Link>
-              }
-            >
-              Tu plan {subscription.plan.name} finalizará el{" "}
-              <strong>{formatDate(subscription.endDate)}</strong>.
-            </Alert>
-          )}
-
-        {subscription &&
-          (subscription.status === "PAST_DUE" ||
-            subscription.status === "EXPIRED" ||
-            subscription.status === "CANCELED") && (
-            <Alert
-              variant="danger"
-              title={`Suscripción ${SUBSCRIPTION_STATUS_META[subscription.status].label}`}
-              action={
-                <Link
-                  href="/dashboard/subscription"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-on-primary"
-                >
-                  Regularizar plan
-                </Link>
-              }
-            >
-              Tu suscripción no se encuentra vigente. Reactívala para evitar
-              interrupciones en el restaurante.
-            </Alert>
-          )}
-      </div>
-
       {/* KPIs Financieros del Mes en Curso (sin IGV) */}
       <section aria-label="Resumen financiero del mes actual" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -825,99 +669,203 @@ export function DashboardView() {
         />
       </section>
 
-      {/* Gráfico compacto de tendencia de últimos 6 meses */}
-      <MonthlyComparisonChart
-        title="Tendencia últimos 6 meses: Ventas Netas vs Ganancia Neta"
-        caption="Evolución mensual de ventas netas (sin IGV), costos más gastos y utilidad neta en órdenes pagadas."
-        points={sixMonthPoints}
-        compact
-        isLoading={isSixMonthLoading}
-        headerAction={
+      {/* Accesos rápidos */}
+      <section aria-label="Accesos rápidos" className="space-y-3">
+        <h2 className="text-sm font-bold uppercase tracking-wider text-on-surface-variant">
+          Accesos rápidos
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {allowOrders && (
+            <Link
+              href="/orders"
+              className="group rounded-2xl border border-outline-variant/60 bg-surface-card p-4 hover:border-primary hover:shadow-level-2 transition-all flex items-center justify-between gap-3 shadow-level-1"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-mint-subtle text-primary flex items-center justify-center shrink-0">
+                  <Icon name="receipt_long" size={20} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-on-surface truncate">
+                    Pedidos
+                  </p>
+                  <p className="text-xs text-on-surface-variant truncate">
+                    Tablero y estados
+                  </p>
+                </div>
+              </div>
+              <Icon
+                name="arrow_forward"
+                size={16}
+                className="text-on-surface-variant group-hover:text-primary group-hover:translate-x-0.5 transition-all shrink-0"
+              />
+            </Link>
+          )}
+
+          {allowCatalog && (
+            <Link
+              href="/catalog"
+              className="group rounded-2xl border border-outline-variant/60 bg-surface-card p-4 hover:border-primary hover:shadow-level-2 transition-all flex items-center justify-between gap-3 shadow-level-1"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-surface-container text-primary flex items-center justify-center shrink-0">
+                  <Icon name="restaurant_menu" size={20} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-on-surface truncate">
+                    Catálogo
+                  </p>
+                  <p className="text-xs text-on-surface-variant truncate">
+                    Menú, costos e IGV
+                  </p>
+                </div>
+              </div>
+              <Icon
+                name="arrow_forward"
+                size={16}
+                className="text-on-surface-variant group-hover:text-primary group-hover:translate-x-0.5 transition-all shrink-0"
+              />
+            </Link>
+          )}
+
           <Link
             href="/dashboard/metrics"
-            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-on-primary hover:bg-on-primary-fixed-variant transition-colors"
+            className="group rounded-2xl border border-outline-variant/60 bg-surface-card p-4 hover:border-primary hover:shadow-level-2 transition-all flex items-center justify-between gap-3 shadow-level-1"
           >
-            <span>Análisis detallado</span>
-            <Icon name="arrow_forward" size={14} />
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-mint-subtle text-primary flex items-center justify-center shrink-0">
+                <Icon name="monitoring" size={20} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-on-surface truncate">
+                  Métricas
+                </p>
+                <p className="text-xs text-on-surface-variant truncate">
+                  Mes, año y márgenes
+                </p>
+              </div>
+            </div>
+            <Icon
+              name="arrow_forward"
+              size={16}
+              className="text-on-surface-variant group-hover:text-primary group-hover:translate-x-0.5 transition-all shrink-0"
+            />
           </Link>
-        }
-      />
 
-      {/* Accesos rápidos */}
-      <section
-        aria-label="Accesos rápidos"
-        className="grid grid-cols-2 md:grid-cols-4 gap-3"
-      >
-        <Link
-          href="/dashboard/metrics"
-          className="rounded-2xl border border-outline-variant/60 bg-surface-card p-4 hover:border-primary transition-colors flex items-center gap-3 shadow-level-1"
-        >
-          <div className="w-10 h-10 rounded-xl bg-mint-subtle text-primary flex items-center justify-center shrink-0">
-            <Icon name="monitoring" size={20} />
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-on-surface truncate">
-              Métricas
-            </p>
-            <p className="text-xs text-on-surface-variant truncate">
-              Mes, año y márgenes
-            </p>
-          </div>
-        </Link>
-
-        <Link
-          href="/dashboard/expenses"
-          className="rounded-2xl border border-outline-variant/60 bg-surface-card p-4 hover:border-primary transition-colors flex items-center gap-3 shadow-level-1"
-        >
-          <div className="w-10 h-10 rounded-xl bg-tangerine-subtle text-secondary flex items-center justify-center shrink-0">
-            <Icon name="account_balance_wallet" size={20} />
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-bold text-on-surface truncate">Gastos</p>
-            <p className="text-xs text-on-surface-variant truncate">
-              Egresos y planilla
-            </p>
-          </div>
-        </Link>
-
-        {allowOrders && (
           <Link
-            href="/orders"
-            className="rounded-2xl border border-outline-variant/60 bg-surface-card p-4 hover:border-primary transition-colors flex items-center gap-3 shadow-level-1"
+            href="/dashboard/expenses"
+            className="group rounded-2xl border border-outline-variant/60 bg-surface-card p-4 hover:border-primary hover:shadow-level-2 transition-all flex items-center justify-between gap-3 shadow-level-1"
           >
-            <div className="w-10 h-10 rounded-xl bg-mint-subtle text-primary flex items-center justify-center shrink-0">
-              <Icon name="receipt_long" size={20} />
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-tangerine-subtle text-secondary flex items-center justify-center shrink-0">
+                <Icon name="account_balance_wallet" size={20} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-on-surface truncate">
+                  Gastos
+                </p>
+                <p className="text-xs text-on-surface-variant truncate">
+                  Egresos y planilla
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-on-surface truncate">
-                Pedidos
-              </p>
-              <p className="text-xs text-on-surface-variant truncate">
-                Tablero y estados
-              </p>
-            </div>
+            <Icon
+              name="arrow_forward"
+              size={16}
+              className="text-on-surface-variant group-hover:text-primary group-hover:translate-x-0.5 transition-all shrink-0"
+            />
           </Link>
-        )}
-
-        {allowCatalog && (
-          <Link
-            href="/catalog"
-            className="rounded-2xl border border-outline-variant/60 bg-surface-card p-4 hover:border-primary transition-colors flex items-center gap-3 shadow-level-1"
-          >
-            <div className="w-10 h-10 rounded-xl bg-surface-container text-primary flex items-center justify-center shrink-0">
-              <Icon name="restaurant_menu" size={20} />
-            </div>
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-on-surface truncate">
-                Catálogo
-              </p>
-              <p className="text-xs text-on-surface-variant truncate">
-                Menú, costos e IGV
-              </p>
-            </div>
-          </Link>
-        )}
+        </div>
       </section>
+
+      {/* Alertas operativas y pagos (debajo de las métricas principales) */}
+      {(!activeTenant.isActive ||
+        (allowPaymentsAudit && !mpConnected) ||
+        (subscription &&
+          ((subscription.cancelAtPeriodEnd && subscription.status === "ACTIVE") ||
+            subscription.status === "PAST_DUE" ||
+            subscription.status === "EXPIRED" ||
+            subscription.status === "CANCELED"))) && (
+        <div className="space-y-3">
+          {!activeTenant.isActive && (
+            <Alert
+              variant="warning"
+              title="Restaurante pausado"
+              action={
+                allowManageSettings ? (
+                  <Link
+                    href="/dashboard/settings"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold underline"
+                  >
+                    Revisar configuración
+                  </Link>
+                ) : undefined
+              }
+            >
+              El menú público de tu tienda en línea no está aceptando nuevos
+              pedidos actualmente.
+            </Alert>
+          )}
+
+          {allowPaymentsAudit && !mpConnected && (
+            <Alert
+              variant="warning"
+              title="Mercado Pago no conectado"
+              action={
+                <Link
+                  href="/dashboard/settings/payments"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-secondary-container px-3 py-1.5 text-xs font-bold text-on-secondary"
+                >
+                  Conectar Mercado Pago
+                </Link>
+              }
+            >
+              Conecta la cuenta de Mercado Pago del restaurante para habilitar
+              los pagos en línea de tu tienda.
+            </Alert>
+          )}
+
+          {subscription &&
+            subscription.cancelAtPeriodEnd &&
+            subscription.status === "ACTIVE" && (
+              <Alert
+                variant="warning"
+                title="Suscripción con cancelación programada"
+                action={
+                  <Link
+                    href="/dashboard/subscription"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold underline"
+                  >
+                    Gestionar suscripción
+                  </Link>
+                }
+              >
+                Tu plan {subscription.plan.name} finalizará el{" "}
+                <strong>{formatDate(subscription.endDate)}</strong>.
+              </Alert>
+            )}
+
+          {subscription &&
+            (subscription.status === "PAST_DUE" ||
+              subscription.status === "EXPIRED" ||
+              subscription.status === "CANCELED") && (
+              <Alert
+                variant="danger"
+                title={`Suscripción ${SUBSCRIPTION_STATUS_META[subscription.status].label}`}
+                action={
+                  <Link
+                    href="/dashboard/subscription"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-bold text-on-primary"
+                  >
+                    Regularizar plan
+                  </Link>
+                }
+              >
+                Tu suscripción no se encuentra vigente. Reactívala para evitar
+                interrupciones en el restaurante.
+              </Alert>
+            )}
+        </div>
+      )}
 
       {/* Tabla de Pedidos Recientes */}
       <section className="space-y-3">

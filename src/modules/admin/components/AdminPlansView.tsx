@@ -492,7 +492,7 @@ export function AdminPlansView() {
                 Días de prueba gratuita
               </label>
               <span className="block text-xs text-on-surface-variant mb-1.5">
-                0 = sin prueba gratuita. Máximo 365 días (requiere tarjeta sin cobro inmediato).
+                0 = sin prueba gratuita. Máximo 365 días.
               </span>
               <input
                 id={`${baseId}-plan-trialDays`}

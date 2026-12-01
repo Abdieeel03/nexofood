@@ -1,6 +1,7 @@
 import { authResponseSchema, type AuthResponse } from "@/schemas/auth.schema";
 import { apiResponseSchema } from "@/schemas/common.schema";
 import { ApiError, parseRetryAfterSeconds, SERVER_API_BASE_URL } from "./axios";
+import { buildSignedClientIpHeaders } from "./bff-client-ip";
 
 const RECENT_CACHE_TTL_MS = 5000;
 
@@ -23,29 +24,7 @@ function pruneExpiredCache(now: number): void {
 export function extractForwardedIpHeaders(
   source?: Headers | Record<string, string | undefined> | null
 ): Record<string, string> {
-  if (!source) return {};
-  const getHeader = (name: string): string | undefined => {
-    if (typeof (source as Headers).get === "function") {
-      return (source as Headers).get(name) ?? undefined;
-    }
-    const rec = source as Record<string, string | undefined>;
-    return rec[name] ?? rec[name.toLowerCase()] ?? undefined;
-  };
-
-  const headers: Record<string, string> = {};
-  const cfConnectingIp = getHeader("cf-connecting-ip");
-  if (cfConnectingIp) headers["CF-Connecting-IP"] = cfConnectingIp;
-
-  const xForwardedFor = getHeader("x-forwarded-for");
-  if (xForwardedFor) headers["X-Forwarded-For"] = xForwardedFor;
-
-  const xRealIp = getHeader("x-real-ip");
-  if (xRealIp) headers["X-Real-IP"] = xRealIp;
-
-  const xRequestId = getHeader("x-request-id");
-  if (xRequestId) headers["X-Request-Id"] = xRequestId;
-
-  return headers;
+  return buildSignedClientIpHeaders(source);
 }
 
 /**

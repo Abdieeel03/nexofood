@@ -134,18 +134,28 @@ export function SubscriptionManager() {
     },
   });
 
-  const handleTrialSuccess = useCallback(
-    async (sub: SubscriptionResponse) => {
+  const startTrialMutation = useMutation({
+    mutationFn: (planId: string) =>
+      apiClient.post<SubscriptionResponse>(
+        "/subscriptions",
+        cleanPayload({ planId }),
+        { schema: subscriptionResponseSchema }
+      ),
+    onSuccess: async (sub) => {
       queryClient.setQueryData(["subscriptions", "me"], sub);
       await refreshTenant();
-      setCardModalState(null);
       setFeedback({
         type: "success",
-        message: `¡Prueba gratuita de ${sub.plan.trialDays} días iniciada para ${sub.plan.name}! No se realizó ningún cobro hoy; el primer cobro será el ${formatDate(sub.endDate)} si no cancelas antes.`,
+        message: `¡Prueba gratuita de ${sub.plan.trialDays} días iniciada para ${sub.plan.name}! Vence el ${formatDate(sub.endDate)}.`,
       });
     },
-    [queryClient, refreshTenant]
-  );
+    onError: (err) => {
+      setFeedback({
+        type: "danger",
+        message: getApiErrorMessage(err, "No se pudo iniciar la prueba gratuita."),
+      });
+    },
+  });
 
   const handleCheckoutCompleted = useCallback(
     async (
@@ -561,18 +571,13 @@ export function SubscriptionManager() {
                         fullWidth
                         icon="rocket_launch"
                         iconPosition="left"
-                        disabled={paymentConfig.isLoading}
+                        isLoading={
+                          startTrialMutation.isPending &&
+                          startTrialMutation.variables === plan.id
+                        }
                         onClick={() => {
                           setFeedback(null);
-                          if (!paymentConfig.cardPaymentsEnabled) {
-                            setFeedback({
-                              type: "danger",
-                              message:
-                                "El registro de tarjeta con Mercado Pago no está habilitado en este entorno para iniciar el período de prueba.",
-                            });
-                            return;
-                          }
-                          setCardModalState({ plan, mode: "trial" });
+                          startTrialMutation.mutate(plan.id);
                         }}
                       >
                         Iniciar prueba gratis ({plan.trialDays} días)
@@ -698,15 +703,12 @@ export function SubscriptionManager() {
       <SubscriptionCardFormModal
         open={Boolean(cardModalState)}
         plan={cardModalState?.plan ?? null}
-        mode={cardModalState?.mode ?? "checkout"}
+        mode="checkout"
         publicKey={paymentConfig.publicKey}
         defaultEmail={user.email}
-        isTrialUpgrade={
-          cardModalState?.mode !== "trial" && sub?.status === "TRIAL"
-        }
+        isTrialUpgrade={sub?.status === "TRIAL"}
         onClose={() => setCardModalState(null)}
         onCheckoutSuccess={handleCheckoutCompleted}
-        onTrialSuccess={handleTrialSuccess}
         onFallbackRedirect={handleFallbackRedirect}
         isRedirectPending={checkoutMutation.isPending}
       />

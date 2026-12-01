@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  deliveryStatusEnum,
   orderStatusEnum,
   uuidSchema,
   wgs84LatSchema,
@@ -74,6 +75,7 @@ export const deliveryTrackingResponseSchema = z.object({
   orderId: uuidSchema(),
   orderNumber: z.string(),
   orderStatus: orderStatusEnum,
+  deliveryStatus: deliveryStatusEnum.nullable().optional(),
   tenantId: uuidSchema(),
   tenantName: z.string(),
   storeLatitude: z.number().nullable(),

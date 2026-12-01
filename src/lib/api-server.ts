@@ -1,8 +1,10 @@
 import axios from "axios";
+import { headers as nextHeaders } from "next/headers";
 import { z } from "zod";
 import { cleanPayload, type ApiResponse } from "@/schemas/common.schema";
 import { axiosServer, applyServerTokenInterceptor, ApiError } from "./axios";
 import { getAccessToken } from "./auth-cookies";
+import { buildSignedClientIpHeaders } from "./bff-client-ip";
 import type { RequestOptions } from "./api-client";
 
 export { ApiError } from "./axios";
@@ -51,6 +53,14 @@ async function executeServerRequestEnvelope<T>(
   const token = explicitToken ?? (await getAccessToken());
   const authHeaders = applyServerTokenInterceptor(token);
 
+  let clientIpHeaders: Record<string, string> = {};
+  try {
+    const incomingHeaders = await nextHeaders();
+    clientIpHeaders = buildSignedClientIpHeaders(incomingHeaders);
+  } catch {
+    // Ejecución fuera del ámbito de una solicitud HTTP entrante (p. ej. build estático)
+  }
+
   const cleanParams = params
     ? Object.fromEntries(
         Object.entries(params).filter(([, value]) => value !== undefined)
@@ -58,6 +68,7 @@ async function executeServerRequestEnvelope<T>(
     : undefined;
 
   const combinedHeaders = {
+    ...clientIpHeaders,
     ...authHeaders,
     ...(customHeaders || {}),
   };

@@ -9,7 +9,10 @@ import { Icon } from "@/components/ui/Icon";
 import { TrackingMap } from "@/components/ui/TrackingMap";
 import { getApiErrorMessage, isApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
-import { ORDER_STATUS_META } from "@/lib/order-state-machine";
+import {
+  DELIVERY_STATUS_META,
+  ORDER_STATUS_META,
+} from "@/lib/order-state-machine";
 import { buildStoreHref } from "@/lib/store-url";
 import { useTrackingStream } from "@/modules/tracking/hooks/use-tracking-stream";
 import { useStoreUi } from "@/stores/store-ui.store";
@@ -136,6 +139,12 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
   if (!tracking) return null;
 
   const statusMeta = ORDER_STATUS_META[tracking.orderStatus];
+  const deliveryMeta =
+    tracking.deliveryStatus &&
+    tracking.deliveryStatus !== "NO_REPARTO" &&
+    tracking.orderStatus === "LISTO_PARA_ENTREGA"
+      ? DELIVERY_STATUS_META[tracking.deliveryStatus]
+      : null;
   const hasDriverCoords =
     tracking.driverLatitude !== null && tracking.driverLongitude !== null;
   const hasAssignedDriver = Boolean(
@@ -176,6 +185,11 @@ export const OrderTrackingView: React.FC<OrderTrackingViewProps> = ({
             <Badge variant={statusMeta.variant} dot>
               {statusMeta.label}
             </Badge>
+            {deliveryMeta && (
+              <Badge variant={deliveryMeta.variant}>
+                {deliveryMeta.label}
+              </Badge>
+            )}
           </div>
           <p className="text-sm text-on-surface-variant">
             {tracking.tenantName}

@@ -48,7 +48,7 @@ export type SubscriptionPlanStatusRequest = z.infer<
 
 export const subscriptionCreateRequestSchema = z.object({
   planId: uuidSchema("ID de plan inválido"),
-  cardTokenId: z.string().trim().min(1, "El token de tarjeta es obligatorio"),
+  cardTokenId: z.string().trim().min(1).optional(),
   payerEmail: z.email("Correo electrónico inválido").optional(),
 });
 export type SubscriptionCreateRequest = z.infer<

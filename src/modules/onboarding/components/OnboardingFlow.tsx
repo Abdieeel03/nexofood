@@ -155,19 +155,29 @@ export function OnboardingFlow() {
   const selectedPlan =
     plans.find((plan) => plan.id === effectiveSelectedPlanId) ?? null;
 
-  const handleTrialSuccess = useCallback(
-    (sub: SubscriptionResponse) => {
-      setCardModalState(null);
+  const startTrialMutation = useMutation({
+    mutationFn: (planId: string) =>
+      apiClient.post<SubscriptionResponse>(
+        "/subscriptions",
+        cleanPayload({ planId }),
+        { schema: subscriptionResponseSchema }
+      ),
+    onSuccess: (sub) => {
       setStep1Error(null);
       setStep1Info(null);
       setStep2Success(
-        `¡Prueba gratuita de ${sub.plan.trialDays} días del plan ${sub.plan.name} activada! No se realizó ningún cobro hoy (próximo cobro el ${formatDate(sub.endDate)} si no cancelas antes). Ahora registra los datos de tu restaurante.`
+        `¡Prueba gratuita de ${sub.plan.trialDays} días del plan ${sub.plan.name} activada! Vigente hasta el ${formatDate(sub.endDate)}. Ahora registra los datos de tu restaurante.`
       );
       queryClient.setQueryData(["subscriptions", "me"], sub);
       scrollToFeedbackTop();
     },
-    [queryClient]
-  );
+    onError: (err) => {
+      setStep1Error(
+        getApiErrorMessage(err, "No se pudo iniciar la prueba gratuita.")
+      );
+      scrollToFeedbackTop();
+    },
+  });
 
   const handleCheckoutCompleted = useCallback(
     async (
@@ -925,18 +935,11 @@ export function OnboardingFlow() {
                       size="lg"
                       icon="rocket_launch"
                       iconPosition="left"
-                      disabled={paymentConfig.isLoading}
+                      isLoading={startTrialMutation.isPending}
                       onClick={() => {
                         setStep1Error(null);
                         setStep1Info(null);
-                        if (!paymentConfig.cardPaymentsEnabled) {
-                          setStep1Error(
-                            "El registro de tarjeta con Mercado Pago no está habilitado en este entorno para activar el período de prueba."
-                          );
-                          scrollToFeedbackTop();
-                          return;
-                        }
-                        setCardModalState({ plan: selectedPlan, mode: "trial" });
+                        startTrialMutation.mutate(selectedPlan.id);
                       }}
                     >
                       Iniciar prueba gratis ({selectedPlan.trialDays} días)
@@ -1609,12 +1612,11 @@ export function OnboardingFlow() {
       <SubscriptionCardFormModal
         open={Boolean(cardModalState)}
         plan={cardModalState?.plan ?? null}
-        mode={cardModalState?.mode ?? "checkout"}
+        mode="checkout"
         publicKey={paymentConfig.publicKey}
         defaultEmail={user.email}
         onClose={() => setCardModalState(null)}
         onCheckoutSuccess={handleCheckoutCompleted}
-        onTrialSuccess={handleTrialSuccess}
         onFallbackRedirect={handleFallbackRedirect}
         isRedirectPending={startCheckoutMutation.isPending}
       />

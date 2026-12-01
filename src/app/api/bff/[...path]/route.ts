@@ -9,6 +9,7 @@ import {
   getRefreshToken,
 } from "@/lib/auth-cookies";
 import { refreshTokensSingleFlight } from "@/lib/server-refresh";
+import { buildSignedClientIpHeaders } from "@/lib/bff-client-ip";
 
 export const dynamic = "force-dynamic";
 
@@ -109,18 +110,10 @@ function buildForwardHeaders(
     headers.set("Accept-Language", acceptLanguage);
   }
 
-  // Reenviar encabezados de IP cliente para el Rate Limiter del backend
-  const cfConnectingIp = request.headers.get("cf-connecting-ip");
-  if (cfConnectingIp) {
-    headers.set("CF-Connecting-IP", cfConnectingIp);
-  }
-  const xForwardedFor = request.headers.get("x-forwarded-for");
-  if (xForwardedFor) {
-    headers.set("X-Forwarded-For", xForwardedFor);
-  }
-  const xRealIp = request.headers.get("x-real-ip");
-  if (xRealIp) {
-    headers.set("X-Real-IP", xRealIp);
+  // Reenviar encabezados de IP cliente (y firma HMAC BFF si está configurada) para el Rate Limiter del backend
+  const clientIpHeaders = buildSignedClientIpHeaders(request.headers);
+  for (const [key, value] of Object.entries(clientIpHeaders)) {
+    headers.set(key, value);
   }
 
   if (accessToken) {
